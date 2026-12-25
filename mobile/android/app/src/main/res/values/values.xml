@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FixNhanh S3</string>
+    <color name="main">#2563C4</color>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/main</item>
+        <item name="android:colorAccent">@color/main</item>
+        <item name="android:statusBarColor">@color/main</item>
+        <item name="android:windowBackground">@color/main</item>
+    </style>
+</resources>

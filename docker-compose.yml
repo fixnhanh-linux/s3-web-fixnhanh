@@ -1,0 +1,82 @@
+name: s3-fixnhanh
+services:
+  minio:
+    build: ./deploy/minio
+    image: fixnhanh-minio:2025-10-15
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?chạy npm run setup trước}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?chạy npm run setup trước}
+      MINIO_REGION: ${S3_REGION:-us-east-1}
+      MINIO_API_CORS_ALLOW_ORIGIN: ${APP_URL}
+    volumes: [minio:/data]
+    ports:
+      - "${S3_BIND:-127.0.0.1}:9000:9000"
+      - "127.0.0.1:9001:9001"
+    healthcheck:
+      test: wget -qO- http://127.0.0.1:9000/minio/health/live
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: 8088
+      S3_ENDPOINT: http://minio:9000
+    volumes: [app:/app/data]
+    ports:
+      - "${APP_BIND:-127.0.0.1}:${PORT:-8088}:8088"
+    depends_on:
+      minio: { condition: service_healthy }
+
+  # Quét virus cho mục Gửi file (COMPOSE_PROFILES=scan và CLAMAV_HOST=clamav trong .env). Cần thêm 1–2 GB RAM.
+  # Không mở cổng ra ngoài: clamd không có mật khẩu. Mẫu virus tự cập nhật hằng ngày.
+  clamav:
+    image: ${CLAMAV_IMAGE:-clamav/clamav:stable}
+    profiles: [scan]
+    restart: unless-stopped
+    environment:
+      CLAMD_CONF_StreamMaxLength: 2000M
+      CLAMD_CONF_MaxFileSize: 2000M
+      CLAMD_CONF_MaxScanSize: 2000M
+      CLAMD_CONF_MaxScanTime: "600000"
+      CLAMD_CONF_AlertExceedsMax: "yes"
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
+    volumes: [clamav:/var/lib/clamav]
+
+  # HTTPS tự động cho hai tên miền: docker compose --profile https up -d
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-}
+      S3_DOMAIN: ${S3_DOMAIN:-}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+  # Cloudflare Tunnel, do deploy/linux/install.sh cấu hình (COMPOSE_PROFILES=tunnel)
+  proxy:
+    image: caddy:2-alpine
+    profiles: [tunnel]
+    restart: unless-stopped
+    volumes: ["./deploy/Caddyfile.tunnel:/etc/caddy/Caddyfile:ro,z"]
+    depends_on: [minio]
+  tunnel:
+    image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.12.2}
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes: ["./deploy/cloudflared:/etc/cloudflared:ro,z"]
+    depends_on: [app, proxy]
+
+volumes:
+  minio:
+  app:
+  clamav:
+  caddy:

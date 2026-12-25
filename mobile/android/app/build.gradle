@@ -1,0 +1,19 @@
+plugins { id "com.android.application" }
+android {
+    namespace "vn.fixnhanh.s3"
+    compileSdk 34
+    defaultConfig {
+        applicationId "vn.fixnhanh.s3"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+        // Điền sẵn địa chỉ trang để khách không phải nhập: gradle assembleDebug -PserverUrl=https://...
+        buildConfigField "String", "SERVER_URL", "\"${project.findProperty('serverUrl') ?: ''}\""
+    }
+    // Giữ nguyên một khoá ký để bản mới cài đè được lên bản cũ.
+    def key = rootProject.file("debug.keystore")
+    if (key.exists()) signingConfigs { debug { storeFile key; storePassword "android"; keyAlias "androiddebugkey"; keyPassword "android" } }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

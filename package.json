@@ -1,0 +1,27 @@
+{
+  "name": "s3-web-fixnhanh",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "setup": "node scripts/setup.js",
+    "start": "node server/index.js",
+    "phone": "node scripts/phone.js",
+    "windows": "node desktop/windows/build.mjs",
+    "pack": "node scripts/pack.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1197.0",
+    "@aws-sdk/lib-storage": "^3.1197.0",
+    "@aws-sdk/s3-request-presigner": "^3.1197.0",
+    "express": "^5.3.0",
+    "nodemailer": "^11.1.0",
+    "qrcode": "^1.5.4",
+    "yazl": "^3.3.1"
+  }
+}

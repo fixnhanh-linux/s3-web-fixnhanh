@@ -1,0 +1,55 @@
+{$APP_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:8088
+}
+
+{$S3_DOMAIN} {
+	# Chặn API quản trị của MinIO từ internet.
+	respond /minio/* 403
+	reverse_proxy minio:9000 {
+		# Chỉ ảnh, video, PDF, chữ thường được mở ngay trong trình duyệt. Trang web (HTML, SVG...) khách để trong
+		# kho chỉ tải về, để không ai dựng trang lừa đảo dưới tên miền này. So khớp nguyên văn, đừng đổi thành dạng có dấu *:
+		# trình duyệt hiểu "image/png,text/html" là trang web.
+		@xem {
+			header Content-Type image/png
+			header Content-Type image/jpeg
+			header Content-Type image/gif
+			header Content-Type image/webp
+			header Content-Type image/avif
+			header Content-Type image/bmp
+			header Content-Type image/x-icon
+			header Content-Type video/mp4
+			header Content-Type video/webm
+			header Content-Type video/ogg
+			header Content-Type video/quicktime
+			header Content-Type audio/mpeg
+			header Content-Type audio/mp4
+			header Content-Type audio/ogg
+			header Content-Type audio/wav
+			header Content-Type audio/webm
+			header Content-Type audio/flac
+			header Content-Type audio/aac
+			header Content-Type audio/x-m4a
+			header Content-Type application/pdf
+			header Content-Type application/json
+			header Content-Type text/plain
+			header Content-Type "text/plain; charset=utf-8"
+			header Content-Type "text/plain;charset=utf-8"
+			header Content-Type "text/plain;charset=UTF-8"
+		}
+		handle_response @xem {
+			copy_response
+		}
+		@tai header Content-Disposition attachment*
+		handle_response @tai {
+			copy_response
+		}
+		handle_response {
+			route {
+				# Dấu > : sửa sau cùng, đè lên giá trị của MinIO.
+				header >Content-Disposition attachment
+				copy_response
+			}
+		}
+	}
+}
