@@ -148,7 +148,7 @@ partial class KhoForm {
     if (open != null) { Launch(open); foot.Text = "Sửa xong cứ bấm lưu, file tự lên kho. Đừng đóng FixNhanh Kho trong lúc sửa."; } else Buttons();
   }
   void Watch() {
-    if (!In || Jobs.Locked) return;
+    if (!In || Jobs.Locked || last != S3.Who) return; // đang chuyển tài khoản thì chưa gửi gì
     foreach (var d in drafts.ToList()) {
       if (d.Owner != last || d.Busy) continue; var now = Stamp(d.File); if (now == null) continue; // nhiều app lưu bằng cách xoá rồi ghi lại
       if (d.Job != null) { if (d.Job.S == St.Wait || d.Job.S == St.Run) continue; if (d.Job.S == St.Done || d.Job.Landed) { Settled(d); continue; } if (now == d.Sent) continue; d.Job = null; }

@@ -10,11 +10,13 @@ using System.Windows.Forms;
 
 namespace FixNhanh {
 class Link { public string Url, Token, Manage, Name; public DateTime At, Expires; }
+/** Một khoá S3 người dùng chọn cho máy này nhớ. Secret do Windows mã hoá. */
+class Seat { public string Url = "", Key = "", Secret = "", Bucket = "", Region = ""; }
 class Config {
   public string Server = "", Folder = "", Format = "png", Session = "", Email = "";
   public int Quality = 90, Hours = 72, After = 3, Ver = 0; // After: 0 mở trình sửa, 1 chép vào clipboard, 2 gửi lấy link, 3 hiện nút tại vùng chọn
   public bool AutoSave = true, AutoCopy = true, Cursor = false, Sound = false, Peek = true, Grid = false, DriveOn = false; public string DriveLetter = "", DriveStore = "", DriveKey = ""; public int DrivePort = 0;
-  public string S3Url = "", S3Key = "", S3Secret = "", S3Bucket = "", S3Region = ""; public bool S3Last = false; public List<string> S3Pins = new List<string>(); // app Kho nối thẳng tới S3; S3Secret được Windows mã hoá
+  public string S3Url = "", S3Key = "", S3Secret = "", S3Bucket = "", S3Region = ""; public bool S3Last = false; public List<string> S3Pins = new List<string>(); public List<Seat> S3Saved = new List<Seat>(); // app Kho nối thẳng tới S3; S3Secret được Windows mã hoá
   public string KeyRegion = "PrintScreen", KeyFull = "Ctrl+PrintScreen", KeyWindow = "Ctrl+Shift+PrintScreen", KeyScroll = "Ctrl+Alt+PrintScreen", KeyLink = "Ctrl+Alt+U", KeyColor = "";
   public int Color = System.Drawing.Color.FromArgb(230, 57, 70).ToArgb(), Width = 4;
 

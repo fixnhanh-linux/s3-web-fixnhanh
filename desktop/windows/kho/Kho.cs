@@ -10,13 +10,13 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("FixNhanh Kho")]
 [assembly: AssemblyDescription("Duyệt kho lưu trữ, kéo thả và tải file")]
 [assembly: AssemblyCompany("FixNhanh")]
-[assembly: AssemblyVersion("1.6.1.0")]
-[assembly: AssemblyFileVersion("1.6.1.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyFileVersion("1.7.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 
 namespace FixNhanh {
 static class App {
-  public const string Name = "FixNhanh Kho", Id = "FixNhanhKho", Agent = "FixNhanh-Kho/1.6", Version = "1.6.1", About = "Duyệt kho lưu trữ, kéo thả và tải file", StillOpen = "FixNhanh Kho đang mở. Hãy đóng app rồi thử lại.",
+  public const string Name = "FixNhanh Kho", Id = "FixNhanhKho", Agent = "FixNhanh-Kho/1.7", Version = "1.7.0", About = "Duyệt kho lưu trữ, kéo thả và tải file", StillOpen = "FixNhanh Kho đang mở. Hãy đóng app rồi thử lại.",
     Removing = "Gỡ FixNhanh Kho khỏi máy? File trong kho và file đã tải về vẫn được giữ.", Intro = "Duyệt kho lưu trữ, kéo thả file lên và tải file về.", Site = "ở hộp đăng nhập.", Goes = "Kho của trang: ";
   public static readonly string[] Data = { "cau-hinh.json", "dang-gui.txt" }; public static readonly string Offline = "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại."; public static readonly bool Auto = false;
   [DllImport("shell32.dll")] static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid id, uint f, IntPtr t, out IntPtr p);

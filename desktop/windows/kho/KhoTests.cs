@@ -44,7 +44,7 @@ static class KhoTests {
         else if (c[0] == "gan-trang") { var was = Config.Now.Server; var ses = Config.Now.Session; Config.Stick(c[1]); r = Config.Now.Server + "|" + (Config.Now.Session == ""); Config.Now.Server = was; Config.Now.Session = ses; Config.Now.Save(); }
         else if (c[0] == "nho") { S3.Whole = S3.Single = 6 << 20; S3.Piece = S3.Least = 5 << 20; } else if (c[0] == "sach") { string b; r = S3.Clean(c[1], out b) + "|" + b; }
         else if (c[0] == "menu-hien") { r = ""; foreach (ToolStripMenuItem m in f.MainMenuStrip.Items) { m.ShowDropDown(); Application.DoEvents(); r += string.Join("\n", m.DropDownItems.Cast<ToolStripItem>().Where(i => i.Available).Select(i => i is ToolStripSeparator ? "--" : i.Text)) + "\n==\n"; m.HideDropDown(); } }
-        else if (c[0] == "xep") r = f.Lay1;
+        else if (c[0] == "xep") r = f.Lay1; else if (c[0] == "rang") { f.Seats1(); var l = f.Gear.Items.OfType<ToolStripMenuItem>().ToList(); if (c.Length > 1) { var i = l.First(x => x.Enabled && x.Text.StartsWith(c[1])); f.BeginInvoke((Action)i.PerformClick); } else r = string.Join("\n", l.Select(x => x.Text)); }
         else if (c[0] == "ra") f.Account();
         else if (c[0] == "menu") r = string.Join("\n", f.MainMenuStrip.Items.Cast<ToolStripMenuItem>().SelectMany(m => m.DropDownItems.OfType<ToolStripMenuItem>().Select(i => m.Text + " > " + i.Text + " | " + (i.ShortcutKeyDisplayString ?? (i.ShortcutKeys == Keys.None ? "" : i.ShortcutKeys.ToString())))));
         else if (c[0] == "bam") { if (c.Length > 2) f.Pick(c.Skip(2).ToArray()); var i = f.MainMenuStrip.Items.Cast<ToolStripMenuItem>().SelectMany(m => m.DropDownItems.OfType<ToolStripMenuItem>()).First(x => x.Text == c[1] || x.Name == c[1]); f.BeginInvoke((Action)i.PerformClick); }

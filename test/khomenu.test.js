@@ -58,7 +58,7 @@ test('chép, cắt, dán; chép và chuyển cả kho; tải cả kho', opt, asy
 
 test('cài đặt kho: công khai, bản cũ, tự xoá, thông tin, xoá kho', opt, async () => {
   await open('kho-ba'); await say('bam', 'public'); await until(async () => (await store('kho-ba')).public); assert.match(news(), /Ai có địa chỉ file cũng xem/); await until(async () => (await say('menu')).length && (await list()));
-  await say('bam', 'keeps'); await until(async () => (await store('kho-ba')).versioning);
+  await until(async () => { await say('bam', 'keeps'); return until(async () => (await store('kho-ba')).versioning, 3000).catch(() => false); }); // app còn đang lưu việc trước thì bỏ qua cú bấm
   await list(); await say('bam', 'Tự xoá file cũ...'); await box(/Tự xoá trong kho kho-ba/); await say('nhap', 'Xoá file sau', '30'); await say('nhap', 'Xoá bản cũ sau', '7'); if (pic) await say('chup', path.join(pic, 'tu-xoa')); await press('Lưu'); await gone(); await until(async () => { const b = await store('kho-ba'); return b.expireDays === 30 && b.noncurrentDays === 7; });
   await until(async () => { await say('bam', 'Thông tin kho...'); const r = await box(/Thông tin kho/); await say('nut', 'Đóng'); await gone(); return /Sau 30 ngày/.test(r) && /Công khai/.test(r); });
   await say('bam', 'Xoá kho...'); await box(/Xoá vĩnh viễn/); assert.equal(await say('nut', 'Xoá kho'), 'tat'); await say('nhap', 'Gõ lại tên kho', 'hai'); assert.equal(await say('nut', 'Xoá kho'), 'tat'); await say('nhap', 'Gõ lại tên kho', 'kho-ba'); await press('Xoá kho'); await gone(); await until(async () => !(await store('kho-ba'))); assert.ok(await store('hai'));

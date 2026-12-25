@@ -33,7 +33,7 @@ partial class KhoForm : Form {
     head.Controls.Add(new Label { Text = "Kho của tôi", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font(Font.FontFamily, 11.5f, FontStyle.Bold), ForeColor = Ui.Brand }); head.Controls.Add(Icon1(Dlg.Btn("Tạo kho", NewStore), Skin.Plus));
     var me = new TableLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, ColumnCount = 2, Padding = new Padding(Ui.Px(16), Ui.Px(12), Ui.Px(10), Ui.Px(12)) }; me.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); me.ColumnStyles.Add(new ColumnStyle()); me.Paint += (s, e) => { using (var p = new Pen(Skin.Line)) e.Graphics.DrawLine(p, Ui.Px(16), 0, me.Width - Ui.Px(16), 0); };
     room = new Label { AutoSize = true, ForeColor = Mute, Margin = new Padding(0, 0, 0, Ui.Px(6)) }; disk = new Meter { Anchor = AnchorStyles.Left | AnchorStyles.Right, Warn = true, Margin = new Padding(Ui.Px(3), 0, Ui.Px(6), Ui.Px(10)), AccessibleName = "Dung lượng đã dùng" }; who = new Label { AutoEllipsis = true, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, Margin = Padding.Empty };
-    var more = Dlg.Btn(Skin.Icons ? "" : "Tuỳ chọn", null); Icon1(more, Skin.Gear); more.AccessibleName = "Tuỳ chọn"; tip.SetToolTip(more, "Tuỳ chọn"); if (Skin.Icons) { more.AutoSize = false; more.Padding = Padding.Empty; more.Size = new Size(Ui.Px(32), Ui.Px(32)); } more.Margin = new Padding(Ui.Px(6), 0, 0, 0); var mm = new ContextMenuStrip { ShowImageMargin = false, Font = new Font("Segoe UI", 9.5f) }; mm.Items.Add("Đổi nơi lưu file tải về...", null, (s, e) => PickHome()); mm.Items.Add("Mở nơi lưu file tải về", null, (s, e) => { Directory.CreateDirectory(Config.Now.Folder); Ui.Open(Config.Now.Folder); }); mm.Items.Add("Mở trang web", null, (s, e) => Ui.Open(Here())); mm.Items.Add(new ToolStripSeparator()); var log = mm.Items.Add("", null, (s, e) => Account()); mm.Opening += (s, e) => log.Text = In ? "Đăng xuất" : "Đăng nhập"; mm.Items[0].AccessibleName = "Đổi nơi lưu"; more.Click += (s, e) => mm.Show(more, 0, -mm.PreferredSize.Height);
+    var more = Dlg.Btn(Skin.Icons ? "" : "Tuỳ chọn", null); Icon1(more, Skin.Gear); more.AccessibleName = "Tuỳ chọn"; tip.SetToolTip(more, "Tuỳ chọn"); if (Skin.Icons) { more.AutoSize = false; more.Padding = Padding.Empty; more.Size = new Size(Ui.Px(32), Ui.Px(32)); } more.Margin = new Padding(Ui.Px(6), 0, 0, 0); var mm = new ContextMenuStrip { ShowImageMargin = false, Font = new Font("Segoe UI", 9.5f) }; mm.Items.Add("Đổi nơi lưu file tải về...", null, (s, e) => PickHome()); mm.Items.Add("Mở nơi lưu file tải về", null, (s, e) => { Directory.CreateDirectory(Config.Now.Folder); Ui.Open(Config.Now.Folder); }); mm.Items.Add("Mở trang web", null, (s, e) => Ui.Open(Here())); mm.Items.Add(new ToolStripSeparator()); var log = mm.Items.Add("", null, (s, e) => Account()); mm.Opening += (s, e) => log.Text = In ? "Đăng xuất" : "Đăng nhập"; mm.Items[0].AccessibleName = "Đổi nơi lưu"; Gear = mm; more.Click += (s, e) => { Seats(mm); mm.Show(more, 0, -mm.PreferredSize.Height); };
     foreach (var c in new Control[] { room, disk, who, more }) me.Controls.Add(c); me.SetColumnSpan(room, 2); me.SetColumnSpan(disk, 2); left.Controls.Add(stores); left.Controls.Add(Pins()); left.Controls.Add(head); left.Controls.Add(me);
 
     // Thanh trên
@@ -119,17 +119,31 @@ partial class KhoForm : Form {
     var u = (Dictionary<string, object>)m["usage"]; double used = Convert.ToDouble(u["bytes"]), all = Convert.ToDouble(((Dictionary<string, object>)m["plan"])["quota_bytes"]); room.Text = Big(used) + " trong " + Big(all); disk.Value = all <= 0 ? 0 : (int)Math.Max(0, Math.Min(1000, used * 1000 / all));
   }
   async void Login(string why, bool byKey = false) {
-    if (asking) return; asking = true;
-    try { using (var f = new KhoLoginForm(why ?? "Mở kho file của bạn trên máy này.", byKey)) if (f.ShowDialog(this) != DialogResult.OK) { Hint(); return; } } finally { asking = false; }
+    if (asking) return; asking = true; bool add = In;
+    try { using (var f = new KhoLoginForm(why ?? (add ? "Mở kho khác bằng khoá S3." : "Mở kho file của bạn trên máy này."), byKey, add ? (Func<Task<bool>>)Leave : null)) if (f.ShowDialog(this) != DialogResult.OK) { Hint(); return; } } finally { asking = false; }
     if (last != S3.Who) { if (last != null) { Jobs.Halt(Jobs.Snapshot()); await DriveStop(true); } Blank(); } Jobs.Unlock(); Begin();
   }
   string last;
   void Blank() { trail.Clear(); trailAt = -1; Steps(); ShowPins(new List<PinAt>()); round++; cur = null; prefix = ""; search = null; buckets.Clear(); stores.Items.Clear(); Arrange(new List<Entry>()); Crumbs(); Me(null); Hint(); }
-  internal async void Account() {
-    if (!In) { Login(null); return; } if (Jobs.Busy && !Ui.Ask("Đang gửi hoặc tải file. Đăng xuất sẽ dừng tất cả. Vẫn đăng xuất?")) return; if (Mounted && !await DriveStop(false)) return;
+  internal async void Account() { if (!In) { Login(null); return; } if (await Leave()) { Config.Now.SetSession(null); Config.Now.Save(); Blank(); } }
+  /** Dừng mọi việc của tài khoản đang dùng. Trả về false khi người dùng chọn ở lại. */
+  async Task<bool> Leave() {
+    if (Jobs.Busy && !Ui.Ask("Đang gửi hoặc tải file. Rời tài khoản này sẽ dừng tất cả. Vẫn tiếp tục?")) return false; if (Mounted && !await DriveStop(false)) return false;
     if (planQuit != null) planQuit(); Jobs.Halt(Jobs.Snapshot()); for (int i = 0; i < 40 && Jobs.Snapshot().Any(j => j.S == St.Run); i++) await Task.Delay(100); // để lượt gửi dở kịp trả chỗ
-    try { await Task.Run(() => Api.Call("POST", "/logout")); } catch { } Config.Now.SetSession(null); Config.Now.Save(); Jobs.Tidy(); Blank();
+    try { await Task.Run(() => Api.Call("POST", "/logout")); } catch { } Jobs.Tidy(); return true;
   }
+  async void Switch(Seat s) {
+    if (asking || S3.Is(s)) return; var sk = Config.Unseal(s.Secret); if (sk == null) { Ui.Error("Windows không đọc lại được khoá này. Hãy thêm lại khoá."); Config.Now.S3Saved.Remove(s); Config.Now.Save(); return; }
+    asking = true; UseWaitCursor = true; tools.Enabled = false; KeyValuePair<string, string> bad; try { bad = await S3.Enter(s.Url, s.Key, sk, s.Bucket, s.Region, true, In ? (Func<Task<bool>>)Leave : null); } finally { asking = false; UseWaitCursor = false; tools.Enabled = true; }
+    if (bad.Key != null) { if (bad.Key != "") Ui.Error(bad.Key); return; } Blank(); Jobs.Unlock(); Begin();
+  }
+  /** Danh sách khoá đã lưu trong menu bánh răng. */
+  void Seats(ContextMenuStrip m) {
+    foreach (var i in m.Items.Cast<ToolStripItem>().Where(i => "khoa".Equals(i.Tag)).ToList()) { m.Items.Remove(i); i.Dispose(); } int at = 0; Action<ToolStripItem> put = i => { i.Tag = "khoa"; m.Items.Insert(at++, i); };
+    foreach (var x in Config.Now.S3Saved) { var s = x; var i = new ToolStripMenuItem((S3.Is(s) ? "Đang mở " : "Chuyển sang ") + S3.Call(s).Replace("&", "&&")) { Enabled = !S3.Is(s) }; i.Click += (a, e) => Switch(s); put(i); }
+    var add = new ToolStripMenuItem("Thêm khoá S3..."); add.Click += (a, e) => Login(null, true); put(add); put(new ToolStripSeparator());
+  }
+  public ContextMenuStrip Gear; public void Seats1() { Seats(Gear); }
   async void Begin() {
     last = S3.Who; Me(null); await Guard(() => Task.Run(() => { Jobs.Leftover(); })); await Stores(); if (cur == null && buckets.Count > 0) { stores.Items[0].Selected = true; stores.Items[0].Focused = true; files.Focus(); } DriveBack();
   }

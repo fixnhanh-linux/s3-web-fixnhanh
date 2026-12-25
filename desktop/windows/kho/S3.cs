@@ -29,7 +29,7 @@ class S3 {
   public static void Ready() { }
 
   /** Thử khoá rồi mới lưu. Trả về null khi xong, còn lại là câu báo lỗi; need cho biết cần điền thêm ô nào: kho hay vùng. */
-  public static async Task<KeyValuePair<string, string>> Enter(string url, string key, string secret, string bucket, string region) {
+  public static async Task<KeyValuePair<string, string>> Enter(string url, string key, string secret, string bucket, string region, bool keep, Func<Task<bool>> before) {
     Func<string, string, KeyValuePair<string, string>> no = (m, need) => new KeyValuePair<string, string>(m, need); string found; var root = Clean(url, out found); if (root == null) return no("Địa chỉ S3 không hợp lệ.", null); if (bucket.Trim() == "" && found != null) bucket = found;
     key = key.Trim(); secret = secret.Trim(); bucket = bucket.Trim(); region = region.Trim(); var u = new Uri(root); if (u.Scheme == "http" && !u.IsLoopback && !Ui.Ask("Địa chỉ này không dùng https nên file gửi và tải có thể bị người khác trong mạng xem được. Vẫn đăng nhập?")) return no("", null);
     var t = new S3(root, key, secret, bucket, region) { trying = true };
@@ -38,8 +38,12 @@ class S3 {
       if (e.Code == "AccessDenied" && bucket == "") return no("Khoá này không được xem danh sách kho. Nhập tên kho cần mở.", "bucket"); if (e.Status == 404 && bucket != "") return no("Không có kho tên " + bucket + " ở địa chỉ này.", "bucket"); if (e.Code == "AccessDenied") return no("Khoá này không có quyền xem kho " + bucket + ".", "bucket");
       if (e.Status == 301 || Regex.IsMatch(e.Code, "Region|AuthorizationHeaderMalformed|PermanentRedirect")) return no("Nơi này cần đúng vùng của kho, ví dụ ap-southeast-1.", "region"); return no(e.Message, null);
     } catch (Exception e) { return no(e.Message, null); }
-    var c = Config.Now; c.S3Url = root; c.S3Key = key; c.S3Bucket = bucket; c.S3Region = region; c.S3Secret = Config.Seal(secret); c.S3Last = true; c.Session = Mark; lock (Gate) now = null; c.Save(); return no(null, null);
+    if (before != null && !await before()) return no("", null); // khoá đã đúng, giờ mới rời tài khoản đang dùng
+    var c = Config.Now; c.S3Saved.RemoveAll(x => x.Url == root && x.Key == key && x.Bucket == bucket); if (keep) c.S3Saved.Insert(0, new Seat { Url = root, Key = key, Secret = Config.Seal(secret), Bucket = bucket, Region = region });
+    c.S3Url = root; c.S3Key = key; c.S3Bucket = bucket; c.S3Region = region; c.S3Secret = Config.Seal(secret); c.S3Last = true; c.Session = Mark; lock (Gate) now = null; c.Save(); return no(null, null);
   }
+  public static string Call(Seat s) { return (s.Bucket == "" ? "" : s.Bucket + " ở ") + new Uri(s.Url).Host + ", khoá " + (s.Key.Length > 8 ? s.Key.Substring(0, 4) + "..." + s.Key.Substring(s.Key.Length - 4) : s.Key); }
+  public static bool Is(Seat s) { var c = Config.Now; return On && s.Url == c.S3Url && s.Key == c.S3Key && s.Bucket == c.S3Bucket; }
   /** Nhận cả địa chỉ thiếu https, có sẵn tên kho ở cuối (Cloudflare) hoặc ở đầu (Amazon). */
   public static string Clean(string s, out string bucket) {
     bucket = null; s = (s ?? "").Trim(); if (s == "") return null; if (s.IndexOf("://", StringComparison.Ordinal) < 0) s = (Regex.IsMatch(s, @"^(localhost|127\.0\.0\.1|\[::1\])(:|/|$)", RegexOptions.IgnoreCase) ? "http://" : "https://") + s;
