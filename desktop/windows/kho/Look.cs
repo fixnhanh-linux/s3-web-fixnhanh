@@ -30,6 +30,7 @@ static class Skin {
 }
 /** Nút bo góc, có biểu tượng, đổi màu khi rê chuột và mờ hẳn khi chưa dùng được. */
 class Pill : Button {
+  /** Màu biểu tượng, bỏ trống thì theo màu chung. */ public Color Tone = Color.Empty;
   bool hot, held; string icon; public string Icon { get { return icon; } set { icon = Skin.Icons ? value : null; } }
   bool small; /** Chỉ hiện biểu tượng, khi cửa sổ hẹp. */ public bool Small { get { return small; } set { value &= icon != null; if (small == value) return; small = value; if (Parent != null) Parent.PerformLayout(this, "PreferredSize"); Invalidate(); } }
   public int WidthIf(bool s) { bool was = small; small = s; int w = GetPreferredSize(Size.Empty).Width; small = was; return w; }
@@ -43,8 +44,8 @@ class Pill : Button {
     if (SystemInformation.HighContrast) { base.OnPaint(e); return; } var g = e.Graphics; var back = Parent == null ? Color.White : Parent.BackColor; g.Clear(back); bool main = BackColor == Ui.Brand; var r = ClientRectangle;
     var c = !Enabled ? Color.FromArgb(246, 248, 252) : main ? held ? Color.FromArgb(24, 72, 152) : hot ? Color.FromArgb(30, 85, 174) : BackColor : held ? Skin.Pick : hot ? Skin.Hover : BackColor; Skin.Fill(g, r, 6, c); var ink = Enabled ? ForeColor : Skin.Pale;
     if (Focused && ShowFocusCues) Skin.Edge(g, main ? Rectangle.Inflate(r, -Ui.Px(2), -Ui.Px(2)) : r, main ? 4 : 6, main ? Color.White : Ui.Brand);
-    if (small || Text == "") { Skin.Glyph(g, icon, r, 16, Enabled && !main ? Ui.Brand : ink); return; } var z = TextRenderer.MeasureText(g, Text, Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix); int x = Math.Max(Ui.Px(4), (r.Width - z.Width - Room) / 2);
-    if (icon != null) Skin.Glyph(g, icon, new Rectangle(x, 0, Ui.Px(16), r.Height), 15, Enabled && !main ? Ui.Brand : ink);
+    if (small || Text == "") { Skin.Glyph(g, icon, r, 16, Enabled && !main ? Tone.IsEmpty ? Ui.Brand : Tone : ink); return; } var z = TextRenderer.MeasureText(g, Text, Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix); int x = Math.Max(Ui.Px(4), (r.Width - z.Width - Room) / 2);
+    if (icon != null) Skin.Glyph(g, icon, new Rectangle(x, 0, Ui.Px(16), r.Height), 15, Enabled && !main ? Tone.IsEmpty ? Ui.Brand : Tone : ink);
     TextRenderer.DrawText(g, Text, Font, new Rectangle(x + Room, 0, r.Width - x - Room, r.Height), ink, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
   }
 }

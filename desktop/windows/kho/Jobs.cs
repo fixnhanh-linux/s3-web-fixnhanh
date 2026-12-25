@@ -8,7 +8,7 @@ using System.Threading;
 namespace FixNhanh {
 enum St { Wait, Run, Done, Fail, Stop }
 class Job {
-  public bool Up; public string Bucket, Key, Local, Error; public long Size, Done; public DateTime At; public St S; public volatile bool Quit, Landed; public HttpWebRequest Live;
+  public bool Up; public string Bucket, Key, Local, Error; public long Size, Done; public DateTime At; public St S; public volatile bool Quit, Landed, Gone; public HttpWebRequest Live;
   public string Name { get { return Up ? Path.GetFileName(Local) : Store.Last(Key); } }
 }
 /** Hàng đợi gửi và tải, chạy vài file một lúc. */
@@ -22,6 +22,8 @@ static class Jobs {
   static void Start() { running++; new Thread(Loop) { IsBackground = true }.Start(); }
   public static void Unlock() { lock (Gate) { Locked = false; Kick(); } }
   public static void Halt(IEnumerable<Job> l) { foreach (var j in l) { HttpWebRequest q; lock (Gate) { if (j.S == St.Wait) { j.S = St.Stop; continue; } if (j.S != St.Run) continue; j.Quit = true; q = j.Live; } if (q != null) q.Abort(); } }
+  /** Dừng rồi bỏ khỏi danh sách. Việc đang chạy dở được bỏ ngay khi nó dừng hẳn. */
+  public static void Cancel(IEnumerable<Job> l) { var some = new HashSet<Job>(l); lock (Gate) foreach (var j in some) j.Gone = true; Halt(some); lock (Gate) { all.RemoveAll(j => j.Gone && j.S != St.Run && j.S != St.Wait); Version++; } }
   public static void Retry(IEnumerable<Job> l) { lock (Gate) { foreach (var j in l) if (j.S == St.Fail || j.S == St.Stop) { j.S = St.Wait; j.Quit = false; j.Error = null; j.Done = 0; next.Enqueue(j); } Kick(); } }
   public static void Tidy() { lock (Gate) { all.RemoveAll(j => j.S == St.Done || j.S == St.Stop || j.S == St.Fail); Version++; } }
   public static bool Busy { get { lock (Gate) return all.Any(j => j.S == St.Wait || j.S == St.Run); } }
@@ -35,7 +37,7 @@ static class Jobs {
         else if (a != null && a.Status == 401) { lock (Gate) { Locked = true; j.S = St.Wait; j.Done = 0; next.Enqueue(j); } continue; }
         else { end = St.Fail; why = Why(e); }
       }
-      lock (Gate) { j.Live = null; j.Error = why; j.S = end; } Finished(j);
+      lock (Gate) { j.Live = null; j.Error = why; j.S = end; if (j.Gone) { all.Remove(j); Version++; } } Finished(j);
     }
   }
   static string Why(Exception e) {

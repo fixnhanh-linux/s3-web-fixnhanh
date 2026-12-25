@@ -25,6 +25,11 @@ const gone = () => until(async () => (await say('hop')) === 'khong');
 const press = async (t) => { await until(async () => (await say('nut', t)) !== 'tat'); };
 const bytes = async (b, key) => { const r = await u('GET', `/buckets/${b}/info?key=${encodeURIComponent(key)}`); if (r.status !== 200) return null; const { url } = await u.ok('GET', `/buckets/${b}/url?key=${encodeURIComponent(key)}`); return Buffer.from(await (await fetch(url)).arrayBuffer()); };
 const text = async (...a) => (await bytes(...a))?.toString();
+// app còn bận việc trước thì bỏ qua cú bấm, nên bấm lại tới khi hộp hiện ra
+const ask = (name, re, ...pick) => until(async () => {
+  if ((await say('hop')) === 'khong') await say('bam', name, ...pick);
+  for (let i = 0; i < 8; i++) { if ((await say('hop')) !== 'khong') return box(re); await new Promise((x) => setTimeout(x, 100)); }
+});
 const store = async (n) => (await u.ok('GET', '/buckets')).find((b) => b.name === n);
 
 before(async () => {
@@ -49,11 +54,11 @@ test('menu đủ mục, phím tắt không trùng, xem trước ảnh và chữ'
 test('chép, cắt, dán; chép và chuyển cả kho; tải cả kho', opt, async () => {
   await say('chon', 'ghi chú.txt'); await say('phim', 'C, Control'); await say('mo', 'mot', 'cu/'); await list(); await say('phim', 'V, Control'); await until(async () => (await text('mot', 'cu/ghi chú.txt')) === 'dòng một\ndòng hai'); assert.ok(await bytes('mot', 'ghi chú.txt'));
   await list(); await say('bam', 'Cắt', 'cu/ghi chú.txt'); await open('hai'); await say('bam', 'Dán'); await until(async () => (await text('hai', 'ghi chú.txt')) && !(await bytes('mot', 'cu/ghi chú.txt')));
-  await open('hai'); await say('bam', 'Chép tất cả file sang kho khác...'); await box(/Chép mọi file trong hai/); await press('Chép'); await gone(); await until(() => /Nơi đến đã có ghi chú\.txt/.test(news()));
-  await u.ok('POST', '/buckets', { name: 'kho-ba' }); await say('phim', 'F5'); await until(async () => { await say('bam', 'Chép tất cả file sang kho khác...'); const r = await box(/Chép mọi file/); await say('nhap', 'Sang kho', 'kho-ba'); await press('Chép'); await gone(); return bytes('kho-ba', 'ghi chú.txt'); });
+  await open('hai'); await ask('Chép tất cả file sang kho khác...', /Chép mọi file trong hai/); await press('Chép'); await gone(); await until(() => /Nơi đến đã có ghi chú\.txt/.test(news()));
+  await u.ok('POST', '/buckets', { name: 'kho-ba' }); await say('phim', 'F5'); await until(async () => { await ask('Chép tất cả file sang kho khác...', /Chép mọi file/); await say('nhap', 'Sang kho', 'kho-ba'); await press('Chép'); await gone(); return bytes('kho-ba', 'ghi chú.txt'); });
   await open('mot'); await say('bam', 'Tải tất cả file về máy...'); await until(() => { try { return fs.readFileSync(path.join(run, 'chon/mot/cu/a.txt'), 'utf8') === 'bản 2' && fs.existsSync(path.join(run, 'chon/mot/hinh.png')); } catch { return false; } });
-  await open('kho-ba'); await say('bam', 'Chuyển tất cả file sang kho khác...'); await box(/Chuyển mọi file trong kho-ba/); await say('nhap', 'Sang kho', 'mot'); await press('Chuyển'); await gone(); await until(() => news().split('Nơi đến đã có ghi chú.txt').length > 2); assert.ok(await bytes('kho-ba', 'ghi chú.txt'));
-  await until(async () => { await open('kho-ba'); await say('chon', 'ghi chú.txt'); return (await say('ds')).includes('Đã chọn 1'); }); await u.ok('POST', '/buckets/mot/delete', { keys: ['ghi chú.txt'] }); await say('bam', 'Chuyển tất cả file sang kho khác...'); await box(/Chuyển mọi file/); await say('nhap', 'Sang kho', 'mot'); await press('Chuyển'); await gone(); await until(async () => (await bytes('mot', 'ghi chú.txt')) && !(await bytes('kho-ba', 'ghi chú.txt')));
+  await open('kho-ba'); await ask('Chuyển tất cả file sang kho khác...', /Chuyển mọi file trong kho-ba/); await say('nhap', 'Sang kho', 'mot'); await press('Chuyển'); await gone(); await until(() => news().split('Nơi đến đã có ghi chú.txt').length > 2); assert.ok(await bytes('kho-ba', 'ghi chú.txt'));
+  await until(async () => { await open('kho-ba'); await say('chon', 'ghi chú.txt'); return (await say('ds')).includes('Đã chọn 1'); }); await u.ok('POST', '/buckets/mot/delete', { keys: ['ghi chú.txt'] }); await ask('Chuyển tất cả file sang kho khác...', /Chuyển mọi file/); await say('nhap', 'Sang kho', 'mot'); await press('Chuyển'); await gone(); await until(async () => (await bytes('mot', 'ghi chú.txt')) && !(await bytes('kho-ba', 'ghi chú.txt')));
 });
 
 test('cài đặt kho: công khai, bản cũ, tự xoá, thông tin, xoá kho', opt, async () => {
