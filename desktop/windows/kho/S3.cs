@@ -66,7 +66,7 @@ class S3 {
   string RegionOf(string b) { string r; lock (regions) return b != null && regions.TryGetValue(b, out r) ? r : home; }
   string RootOf(string b) { var u = new Uri(root); if (!Aws) return root; var r = RegionOf(b); return u.Scheme + "://s3." + r + ".amazonaws.com" + (r.StartsWith("cn-") ? ".cn" : ""); }
   string Sign(string method, string path, string query, SortedDictionary<string, string> heads, string body, string at, string reg, out string names) {
-    names = string.Join(";", heads.Keys); var day = at.Substring(0, 8); var scope = day + "/" + reg + "/s3/aws4_request"; var text = method + "\n" + path + "\n" + query + "\n" + string.Concat(heads.Select(h => h.Key + ":" + h.Value.Trim() + "\n")) + "\n" + names + "\n" + body;
+    names = string.Join(";", heads.Keys); var day = at.Substring(0, 8); var scope = day + "/" + reg + "/s3/aws4_request"; var text = method + "\n" + path + "\n" + query + "\n" + string.Concat(heads.Select(h => h.Key + ":" + Regex.Replace(h.Value.Trim(), " +", " ") + "\n")) + "\n" + names + "\n" + body;
     return Hex(Mac(Mac(Mac(Mac(Mac(Encoding.UTF8.GetBytes("AWS4" + secret), day), reg), "s3"), "aws4_request"), "AWS4-HMAC-SHA256\n" + at + "\n" + scope + "\n" + Sha(Encoding.UTF8.GetBytes(text))));
   }
   static string Stamp() { return DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture); }
@@ -111,7 +111,7 @@ class S3 {
       case "SignatureDoesNotMatch": m = "Secret key không đúng."; break; case "RequestTimeTooSkewed": m = "Đồng hồ của máy bị sai giờ. Chỉnh lại giờ Windows rồi thử lại."; break; case "ExpiredToken": case "TokenRefreshRequired": return new S3Error("Khoá đã hết hạn.", 401, c);
       case "AccessDenied": case "AllAccessDisabled": m = "Khoá này không có quyền làm việc đó."; break; case "NoSuchBucket": m = "Không tìm thấy kho này."; break; case "NoSuchKey": case "NoSuchVersion": m = "File không còn trong kho."; break;
       case "BucketAlreadyExists": m = "Tên kho đã có người dùng. Hãy chọn tên khác."; break; case "BucketAlreadyOwnedByYou": m = "Bạn đã có kho tên này."; break; case "BucketNotEmpty": m = "Kho còn file hoặc bản cũ nên chưa xoá được. Hãy xoá hết file và dọn thùng rác trước."; break; case "InvalidBucketName": m = "Tên kho không hợp lệ."; break; case "TooManyBuckets": m = "Bạn đã dùng hết số kho được phép."; break;
-      case "XMinioStorageFull": case "XMinioAdminBucketQuotaExceeded": case "QuotaExceeded": m = "Kho đã hết dung lượng."; code = 413; break; case "NotImplemented": m = "Nơi lưu trữ này không hỗ trợ việc đó."; break; default: m = "Kho S3 báo lỗi" + (c != "" ? " " + c : code > 0 ? " " + code : "") + "." + (msg == "" ? "" : " " + msg); break;
+      case "XMinioStorageFull": case "XMinioAdminBucketQuotaExceeded": case "QuotaExceeded": m = "Kho đã hết dung lượng."; code = 413; break; case "InvalidTag": m = "Nơi lưu trữ này không nhận thẻ đó. Hãy viết không dấu, chỉ dùng chữ, số và dấu cách."; break; case "NotImplemented": m = "Nơi lưu trữ này không hỗ trợ việc đó."; break; default: m = "Kho S3 báo lỗi" + (c != "" ? " " + c : code > 0 ? " " + code : "") + "." + (msg == "" ? "" : " " + msg); break;
     }
     return new S3Error(m, code == 200 ? 500 : c == "NoSuchKey" || c == "NoSuchBucket" || c == "NoSuchVersion" ? 404 : code, c);
   }
@@ -169,6 +169,43 @@ class S3 {
       if (dir) foreach (var o in Every(b, k)) jobs.Add(new KeyValuePair<Obj, string>(o, into + o.Key.Substring(k.Length))); else jobs.Add(new KeyValuePair<Obj, string>(new Obj { Key = k, Size = Convert.ToInt64(Head(b, k)["size"]) }, into));
     }
     foreach (var j in jobs) { Copy(b, j.Key.Key, dest, j.Value, null, j.Key.Size); if (mode != "copy") Send("DELETE", b, j.Key.Key, null, null, null, r => { }); } if (mode != "copy") foreach (var p in pinned) Pin(b, p.Key, dest, p.Value); return jobs.Count;
+  }
+
+  /* ---- Headers, thẻ và quyền của từng file ---- */
+  static readonly string[] Plain = { "content-type", "cache-control", "content-disposition", "content-encoding", "content-language" }; const string Own = "x-amz-meta-";
+  static Dictionary<string, string> Texts(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) && v is Dictionary<string, object> ? ((Dictionary<string, object>)v).ToDictionary(x => x.Key.Trim().ToLowerInvariant(), x => ((x.Value as string) ?? "").Trim()) : new Dictionary<string, string>(); }
+  Dictionary<string, object> Labels(string b, string k) {
+    var heads = new Dictionary<string, object>(); var meta = new Dictionary<string, object>(); var rest = new Dictionary<string, object>(); string tag = "";
+    Send("HEAD", b, k, null, null, null, r => { tag = (r.Headers["ETag"] ?? "").Trim('"'); foreach (var n in r.Headers.AllKeys) { var l = n.ToLowerInvariant(); var v = r.Headers[n]; if (Plain.Contains(l)) heads[l] = v; else if (l.StartsWith(Own)) meta[l.Substring(Own.Length)] = v; else if (l == "content-length" || l == "last-modified" || l == "etag" || l == "expires" || l == "x-amz-version-id" || l == "x-amz-storage-class" || l == "x-amz-website-redirect-location" || l.StartsWith("x-amz-server-side-encryption")) rest[l] = v; } });
+    return D("etag", tag, "headers", heads, "meta", meta, "fixed", rest);
+  }
+  /** Kho S3 không sửa headers tại chỗ được: phải chép file đè lên chính nó, nên mọi thứ đi kèm phải được gửi lại. */
+  void Relabel(string b, string k, string etag, Dictionary<string, string> heads, Dictionary<string, string> meta) {
+    foreach (var x in heads) if (!Plain.Contains(x.Key)) throw new ApiError("Không đổi được header " + x.Key + ".", 400); foreach (var x in meta) if (!Regex.IsMatch(x.Key, "^[a-z0-9][a-z0-9._-]{0,99}$")) throw new ApiError("Tên header riêng chỉ gồm chữ không dấu, số, dấu gạch và dấu chấm.", 400);
+    foreach (var x in heads.Concat(meta)) if (!Regex.IsMatch(x.Value, @"^[\x20-\x7e]*$")) throw new ApiError("Giá trị của " + x.Key + " chỉ được dùng chữ không dấu, số và ký hiệu.", 400);
+    var now = Labels(b, k); if (!string.IsNullOrEmpty(etag) && (string)now["etag"] != etag) throw new ApiError("File vừa được sửa ở nơi khác. Hãy mở lại rồi thử lại.", 409); var rest = (Dictionary<string, object>)now["fixed"]; object v;
+    if (rest.TryGetValue("content-length", out v) && long.Parse((string)v) > 5L << 30) throw new ApiError("File trên 5 GB không sửa headers được. Hãy gửi lại file.", 400);
+    var h = new Dictionary<string, string> { { "x-amz-copy-source", "/" + Enc(b, false) + "/" + Enc(k, true) }, { "x-amz-copy-source-if-match", "\"" + now["etag"] + "\"" }, { "x-amz-metadata-directive", "REPLACE" }, { "content-type", "application/octet-stream" } };
+    foreach (var x in heads) if (x.Value != "") h[x.Key] = x.Value; foreach (var x in meta) if (x.Value != "") h[Own + x.Key] = x.Value;
+    foreach (var n in new[] { "expires", "x-amz-storage-class", "x-amz-website-redirect-location", "x-amz-server-side-encryption", "x-amz-server-side-encryption-aws-kms-key-id" }) if (rest.TryGetValue(n, out v) && !string.IsNullOrEmpty(v as string)) h[n] = (string)v;
+    // Chép đè làm quyền riêng của file về mặc định, nên đọc trước và đặt lại cùng lúc.
+    try { var l = Grants(b, k); if (l.Any(g => !g.Owner)) foreach (var g in l.Where(g => g.Raw != null).GroupBy(g => g.Code)) h["x-amz-grant-" + g.Key.ToLowerInvariant().Replace('_', '-')] = string.Join(", ", g.Select(x => x.Raw)); }
+    catch (S3Error e) { if (e.Status == 401) throw; if (Aws && e.Code == "AccessDenied") throw new ApiError("Khoá này không xem được quyền của file, nên app không sửa headers để khỏi làm mất quyền đang đặt.", 403); }
+    try { if (!Kids(Xml("PUT", b, k, null, null, h), "ETag").Any()) throw new ApiError("Chưa chắc headers đã được lưu. Hãy bấm Làm mới để xem lại.", 500); } catch (S3Error e) { if (e.Status == 412) throw new ApiError("File vừa được sửa ở nơi khác. Hãy mở lại rồi thử lại.", 409); throw; }
+  }
+  void Retag(string b, string k, List<KeyValuePair<string, string>> l) {
+    if (l.Count > 10) throw new ApiError("Mỗi file có tối đa 10 thẻ.", 400); if (l.Select(x => x.Key).Distinct().Count() != l.Count) throw new ApiError("Có hai thẻ trùng tên.", 400); if (l.Any(x => x.Key == "" || x.Key.Length > 128 || x.Value.Length > 256)) throw new ApiError("Tên thẻ dài từ 1 đến 128 ký tự, giá trị tối đa 256 ký tự.", 400);
+    if (l.Any(x => !Regex.IsMatch(x.Key + x.Value, @"^[\p{L}\p{M}\p{N} +\-=._:/@]*$"))) throw new ApiError("Thẻ chỉ gồm chữ, số, dấu cách và các dấu + - = . _ : / @", 400); if (l.Count == 0) try { Send("DELETE", b, k, Q("tagging", ""), null, null, r => { }); return; } catch (S3Error e) { if (e.Code != "AccessDenied") throw; } // khoá chỉ được sửa thẻ thì lưu danh sách trống
+    var body = Encoding.UTF8.GetBytes("<Tagging xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><TagSet>" + string.Concat(l.Select(x => "<Tag><Key>" + Safe(x.Key) + "</Key><Value>" + Safe(x.Value) + "</Value></Tag>")) + "</TagSet></Tagging>"); string md; using (var m = MD5.Create()) md = Convert.ToBase64String(m.ComputeHash(body));
+    Send("PUT", b, k, Q("tagging", ""), body, new Dictionary<string, string> { { "content-md5", md }, { "content-type", "application/xml" } }, r => { });
+  }
+  class Grant { public string Who, Kind, Right, Code, Raw; public bool Owner; }
+  static readonly Dictionary<string, string> Rights = new Dictionary<string, string> { { "FULL_CONTROL", "Toàn quyền" }, { "READ", "Xem và tải về" }, { "WRITE", "Ghi" }, { "READ_ACP", "Xem quyền" }, { "WRITE_ACP", "Đổi quyền" } };
+  List<Grant> Grants(string b, string k) {
+    var x = Xml("GET", b, k, Q("acl", "")); var own = Val(Kids(x, "Owner").FirstOrDefault(), "ID"); return Kids(Kids(x, "AccessControlList").FirstOrDefault(), "Grant").Select(g => {
+      var t = Kids(g, "Grantee").FirstOrDefault(); var id = Val(t, "ID"); var uri = Val(t, "URI"); var mail = Val(t, "EmailAddress"); var code = Val(g, "Permission"); string right; if (!Rights.TryGetValue(code, out right)) right = code; bool mine = uri == "" && mail == "" && id == own; var show = Val(t, "DisplayName");
+      return new Grant { Owner = mine, Code = code, Right = right, Kind = uri.EndsWith("/AllUsers") ? "all" : uri != "" ? "group" : "user", Who = uri.EndsWith("/AllUsers") ? "Mọi người" : uri.EndsWith("/AuthenticatedUsers") ? "Mọi tài khoản của nhà cung cấp này" : uri != "" ? uri : mine ? "Chủ file" + (show == "" ? "" : " (" + show + ")") : show != "" ? show : mail != "" ? mail : id, Raw = uri != "" ? "uri=\"" + uri + "\"" : mail != "" ? "emailAddress=\"" + mail + "\"" : id != "" ? "id=\"" + id + "\"" : null };
+    }).ToList();
   }
 
   /* ---- Bản cũ và thùng rác ---- */
@@ -232,6 +269,12 @@ class S3 {
       case "GET url": return D("url", Give(b, qv("key"), qv("inline") == "1", int.Parse(qv("expires") ?? "3600"), qv("version")));
       case "GET info": return Head(b, qv("key"));
       case "GET stats": return Stats(b);
+      case "GET headers": return Labels(b, qv("key"));
+      case "POST headers": Relabel(b, dv("key"), dv("etag"), Texts(d, "headers"), Texts(d, "meta")); return ok;
+      case "GET tags": return Kids(Kids(Xml("GET", b, qv("key"), Q("tagging", "")), "TagSet").FirstOrDefault(), "Tag").Select(x => (object)D("key", Val(x, "Key"), "value", Val(x, "Value"))).ToArray();
+      case "POST tags": Retag(b, dv("key"), ((IList)d["tags"]).Cast<Dictionary<string, object>>().Select(x => new KeyValuePair<string, string>(((string)x["key"]).Trim(), ((string)x["value"]).Trim())).ToList()); return ok;
+      case "GET acl": return Grants(b, qv("key")).Select(g => (object)D("who", g.Who, "kind", g.Kind, "right", g.Right, "owner", g.Owner)).ToArray();
+      case "POST acl": Send("PUT", b, dv("key"), Q("acl", ""), null, new Dictionary<string, string> { { "x-amz-acl", true.Equals(d["public"]) ? "public-read" : "private" } }, r => { }); return ok;
       case "GET versions": return Vers(b, qv("key")).TakeWhile(x => x.Key == qv("key")).Where(x => !x.Gone).Select(x => (object)D("id", x.Id, "size", x.Size, "modified", x.At, "latest", x.Last)).ToArray();
       case "GET trash": return Vers(b, "").Where(x => x.Gone && x.Last).Take(1000).Select(x => (object)D("key", x.Key, "marker", x.Id, "deleted", x.At)).ToArray();
       case "POST folders": NoClash(b, dv("path").TrimEnd('/') + "/"); Send("PUT", b, dv("path").TrimEnd('/') + "/", null, null, null, r => { }); return ok;

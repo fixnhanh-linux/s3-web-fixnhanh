@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { ListObjectsV2Command, ListObjectVersionsCommand, PutObjectCommand, HeadObjectCommand,
-  CopyObjectCommand, DeleteObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3';
+  CopyObjectCommand, DeleteObjectCommand, DeleteObjectsCommand, GetObjectTaggingCommand, PutObjectTaggingCommand } from '@aws-sdk/client-s3';
 import { allowed, db, log } from '../db.js';
 import { DROP_BUCKET } from '../drops.js';
 import { removeBucket } from '../users.js';
@@ -23,9 +23,9 @@ const view = (b) => ({ name: b.name, public: !!b.public, versioning: !!b.version
   mirrorTo: b.mirror_to || null, mirrorAt: b.mirror_at || null, mirrorNote: b.mirror_note });
 const guestView = (b) => ({ ...view(b), tags: [], mirrorTo: null, mirrorAt: null, mirrorNote: '', owner: b.owner, canWrite: !!b.can_write });
 
-const GUEST_READ = new Set(['GET objects', 'GET url', 'GET info', 'GET versions', 'GET stats', 'HEAD objects', 'POST zip', 'POST transfer']); // transfer tự kiểm tra thêm bên dưới
-const GUEST_WRITE = new Set(['POST uploads', 'POST folders', 'POST delete']);
-const CHANGES = new Set(['uploads', 'folders', 'delete', 'restore', 'purge']);
+const GUEST_READ = new Set(['GET objects', 'GET url', 'GET info', 'GET versions', 'GET stats', 'GET headers', 'GET tags', 'HEAD objects', 'POST zip', 'POST transfer']); // transfer tự kiểm tra thêm bên dưới
+const GUEST_WRITE = new Set(['POST uploads', 'POST folders', 'POST delete', 'POST headers', 'POST tags']);
+const CHANGES = new Set(['uploads', 'folders', 'delete', 'restore', 'purge', 'headers', 'tags']);
 r.param('bucket', (req, _res, next, name) => {
   const { b, member } = access(name, req.user.id);
   // Khách được chia sẻ chỉ làm được đúng những việc trong danh sách này.
@@ -203,6 +203,51 @@ r.get('/buckets/:bucket/info', async (req, res) => {
   const h = await s3.send(new HeadObjectCommand({ Bucket: req.bucket.name, Key }));
   res.json({ key: Key, size: h.ContentLength, type: h.ContentType, modified: h.LastModified, etag: h.ETag?.replace(/"/g, ''),
     url: isPublicKey(req.bucket, Key) ? publicUrl(req.bucket.name, Key) : null });
+});
+
+/* ---- Headers và thẻ của từng file ---- */
+const HEADS = { 'content-type': 'ContentType', 'cache-control': 'CacheControl', 'content-disposition': 'ContentDisposition', 'content-encoding': 'ContentEncoding', 'content-language': 'ContentLanguage' };
+r.get('/buckets/:bucket/headers', async (req, res) => {
+  const h = await s3.send(new HeadObjectCommand({ Bucket: req.bucket.name, Key: objectKey(req.query.key) }));
+  res.json({ etag: h.ETag?.replace(/"/g, ''), headers: Object.fromEntries(Object.entries(HEADS).filter(([, f]) => h[f]).map(([n, f]) => [n, h[f]])), meta: h.Metadata || {},
+    fixed: { 'content-length': String(h.ContentLength), 'last-modified': h.LastModified?.toUTCString(), etag: h.ETag, expires: h.ExpiresString, 'x-amz-version-id': h.VersionId } });
+});
+/** Kho S3 không sửa được headers tại chỗ, phải chép file đè lên chính nó. Thẻ và nội dung giữ nguyên. */
+r.post('/buckets/:bucket/headers', async (req, res) => {
+  const Bucket = req.bucket.name, Key = objectKey(req.body.key);
+  const pairs = (o, what) => { if (!o || typeof o !== 'object' || Array.isArray(o)) fail(400, `${what} không hợp lệ.`); return Object.entries(o).map(([n, v]) => {
+    if (typeof v !== 'string' || !/^[\x20-\x7e]*$/.test(v)) fail(400, `Giá trị của ${n.slice(0, 60)} chỉ được dùng chữ không dấu, số và ký hiệu.`);
+    return [n.trim().toLowerCase(), v.trim()];
+  }).filter(([, v]) => v); };
+  const heads = pairs(req.body.headers, 'Headers'), meta = pairs(req.body.meta ?? {}, 'Headers riêng');
+  for (const [n] of heads) if (!Object.hasOwn(HEADS, n)) fail(400, `Không đổi được header ${n.slice(0, 60)}.`);
+  for (const [n] of meta) if (!/^[a-z0-9][a-z0-9._-]{0,99}$/.test(n)) fail(400, 'Tên header riêng chỉ gồm chữ không dấu, số, dấu gạch và dấu chấm.');
+  if (heads.some(([, v]) => v.length > 1000) || meta.reduce((n, [k, v]) => n + k.length + v.length, 0) > 2000) fail(400, 'Headers quá dài.');
+  const h = await s3.send(new HeadObjectCommand({ Bucket, Key }));
+  if (req.body.etag && h.ETag?.replace(/"/g, '') !== req.body.etag) fail(409, 'File vừa được sửa ở nơi khác. Hãy mở lại rồi thử lại.');
+  if (h.ContentLength > 5 * 1024 ** 3) fail(400, 'File trên 5 GB không sửa headers được. Hãy gửi lại file.');
+  if (req.bucket.versioning) { const u = usageOf(req.bucket.user_id); if (u.bytes + u.pending + h.ContentLength > planOf(req.bucket.user_id).quota_bytes) fail(413, 'Không đủ dung lượng trống.'); } // kho giữ bản cũ thì bản trước vẫn tính chỗ
+  const until = h.ExpiresString ? new Date(h.ExpiresString) : null;
+  await s3.send(new CopyObjectCommand({ Bucket, Key, CopySource: `${Bucket}/${encodeURIComponent(Key)}`, CopySourceIfMatch: h.ETag, MetadataDirective: 'REPLACE', Metadata: Object.fromEntries(meta),
+    ContentType: 'application/octet-stream', ...Object.fromEntries(heads.map(([n, v]) => [HEADS[n], v])), Expires: until && !Number.isNaN(+until) ? until : undefined, StorageClass: h.StorageClass, WebsiteRedirectLocation: h.WebsiteRedirectLocation }))
+    .catch((e) => { if (e.$metadata?.httpStatusCode === 412) fail(409, 'File vừa được sửa ở nơi khác. Hãy mở lại rồi thử lại.'); throw e; });
+  touch(Bucket);
+  log(req, req.user.id, 'file.headers', `${Bucket}/${Key}`);
+  res.json({ ok: true });
+});
+r.get('/buckets/:bucket/tags', async (req, res) => {
+  const t = await s3.send(new GetObjectTaggingCommand({ Bucket: req.bucket.name, Key: objectKey(req.query.key) }));
+  res.json((t.TagSet || []).map((x) => ({ key: x.Key, value: x.Value })));
+});
+r.post('/buckets/:bucket/tags', async (req, res) => {
+  const Bucket = req.bucket.name, Key = objectKey(req.body.key), list = req.body.tags;
+  if (!Array.isArray(list) || list.length > 10) fail(400, 'Mỗi file có tối đa 10 thẻ.');
+  const good = /^[A-Za-z0-9 +\-=._:/@]*$/; // MinIO không nhận chữ có dấu
+  const TagSet = list.map((x) => { const k = str(x?.key, 'Tên thẻ', { max: 128 }), v = str(x?.value ?? '', 'Giá trị', { min: 0, max: 256 }); if (!good.test(k) || !good.test(v)) fail(400, 'Thẻ chỉ gồm chữ không dấu, số, dấu cách và các dấu + - = . _ : / @'); return { Key: k, Value: v }; });
+  if (new Set(TagSet.map((t) => t.Key)).size !== TagSet.length) fail(400, 'Có hai thẻ trùng tên.');
+  await s3.send(new PutObjectTaggingCommand({ Bucket, Key, Tagging: { TagSet } }));
+  log(req, req.user.id, 'file.tags', `${Bucket}/${Key}`);
+  res.json({ ok: true });
 });
 
 /* ---- Kho đang tốn chỗ vì đâu ---- */

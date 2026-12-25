@@ -25,7 +25,13 @@ static class Api {
   public static Dictionary<string, object> Call(string method, string path, object body, out string sid) { return Send(method, path, body, out sid) as Dictionary<string, object> ?? new Dictionary<string, object>(); }
   /** App Kho nối thẳng tới S3 thì tự trả lời ở đây, không gọi web. Trả về null là để web làm. */
   public static Func<string, string, object, Box> Direct;
+  /** Được gọi sau mỗi lời gọi, kèm câu lỗi nếu hỏng. App Kho dùng để ghi nhật ký. */
+  public static Action<string, string, object, string> Seen;
   static object Send(string method, string path, object body, out string sid) {
+    if (Seen == null) return Send1(method, path, body, out sid);
+    try { var r = Send1(method, path, body, out sid); Seen(method, path, body, null); return r; } catch (Exception e) { Seen(method, path, body, e.Message); throw; }
+  }
+  static object Send1(string method, string path, object body, out string sid) {
     var c = Config.Now; sid = null; if (Direct != null) { var x = Direct(method, path, body); if (x != null) return x.Value; }
     var q = Make(method, c.Server + "/api" + path);
     if (path.EndsWith("/transfer") || path.EndsWith("/delete") || path.EndsWith("/purge") || method == "DELETE") q.Timeout = 30 * 60000; // nhiều file thì máy chủ làm lâu

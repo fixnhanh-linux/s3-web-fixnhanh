@@ -35,7 +35,7 @@ function ico(look) {
 const SHARED = ['Common', 'Config', 'Api', 'Setup'];
 const APPS = {
   chup: { exe: 'FixNhanhChup.exe', main: 'Tests', tests: 'Tests.cs', src: ['Native', 'Shot', 'Backup', 'BackupForm', 'Overlay', 'Editor', 'Dialogs', 'Tray'] },
-  kho: { exe: 'FixNhanhKho.exe', main: 'KhoTests', tests: 'kho/KhoTests.cs', src: ['kho/Kho', 'kho/Look', 'kho/Store', 'kho/Jobs', 'kho/DragOut', 'kho/KhoForm', 'kho/Menu', 'kho/Forms', 'kho/Vault', 'kho/Dav', 'kho/Drive', 'kho/More', 'kho/Remote', 'kho/Plus', 'kho/S3'] },
+  kho: { exe: 'FixNhanhKho.exe', main: 'KhoTests', tests: 'kho/KhoTests.cs', src: ['kho/Kho', 'kho/Look', 'kho/Store', 'kho/Jobs', 'kho/DragOut', 'kho/KhoForm', 'kho/Menu', 'kho/Forms', 'kho/Vault', 'kho/Dav', 'kho/Drive', 'kho/More', 'kho/Remote', 'kho/Plus', 'kho/S3', 'kho/Tabs'] },
 };
 const csc = path.join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
 fs.mkdirSync(out, { recursive: true });
