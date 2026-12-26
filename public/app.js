@@ -4,12 +4,12 @@ import { bucketPage, bucketsPage, createBucket, leaveFiles } from './files.js';
 import { adminPages } from './admin.js';
 import { getTool, sendTool } from './drops.js';
 import { demoStore, desktopPage } from './chup.js';
-import { installBtn } from './install.js';
+import { inApp, installBtn } from './install.js';
 import { boxesPage, fileHref, folderPage, insightsPage, notifications, palette, sendPage } from './extras.js';
 
 export const state = { cfg: null, me: null };
 const app = document.getElementById('app');
-export const loadConfig = async () => { state.cfg = await api('GET', '/config'); window.setColor(state.cfg.color.main, state.cfg.color.mark); };
+export const loadConfig = async () => { state.cfg = await api('GET', '/config'); window.setColor(state.cfg.color.main, state.cfg.color.mark); localStorage.siteName = state.cfg.siteName; };
 export async function refreshMe() { state.me = await api('GET', '/me'); drawQuota(); }
 export function go(url, replace) { history[replace || url === location.pathname + location.search ? 'replaceState' : 'pushState'](null, '', url); return render(); }
 
@@ -322,7 +322,7 @@ export async function render() {
     const k = await pages[a]();
     return my === run && plain(k, el('div', { cls: 'row' }, el('span', { cls: 'hide-s' }, themeBtn()), el('a', { cls: 'btn sm', href: '/login' }, icon('login'), 'Đăng nhập')));
   }
-  if (!state.me.user) return Object.hasOwn(pub, a) ? pub[a](b) : a ? askLogin() : landing();
+  if (!state.me.user) return Object.hasOwn(pub, a) ? pub[a](b) : a ? askLogin() : inApp() ? go('/login', true) : landing();
   if (Object.hasOwn(pub, a)) return go(home(), true);
   let content;
   try {
@@ -339,5 +339,6 @@ export async function render() {
 setInterval(() => { if (state.me?.user && !document.hidden) refreshMe().catch(() => {}); }, 60000);
 try { await loadConfig(); await refreshMe(); await render(); }
 catch (e) { app.replaceChildren(el('div', { cls: 'center' }, el('div', { cls: 'card' }, el('p', {}, e.message), btn('Thử lại', () => location.reload(), 'main')))); }
+window.booted?.();
 addEventListener('offline', () => toast('Mất mạng. Hãy kiểm tra kết nối.', true));
 addEventListener('online', () => { toast('Đã có mạng'); refreshMe().catch(() => {}); });
