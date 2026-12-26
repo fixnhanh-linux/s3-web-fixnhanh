@@ -36,7 +36,7 @@ struct BucketsView: View {
         }
         .navigationTitle(account.kind == .web ? "Bucket" : account.title)
         .toolbar {
-            if account.bucket == nil { ToolbarItem(placement: .primaryAction) { Button { make = true } label: { Label("Tạo kho", systemImage: "plus") } } }
+            ToolbarItem(placement: .primaryAction) { if account.bucket == nil { Button { make = true } label: { Label("Tạo kho", systemImage: "plus") } } }
         }
         .task { await load() }
         .sheet(isPresented: $make) {
