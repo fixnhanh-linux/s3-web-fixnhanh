@@ -1,7 +1,7 @@
 /* Giữ sẵn khung giao diện để app mở nhanh và mở được khi mất mạng.
    Không bao giờ lưu /api hay file của người dùng. */
-const CACHE = 'khung-26';
-const SHELL = ['/', '/style.css', '/theme.js', '/app.js', '/ui.js', '/icons.js', '/files.js', '/extras.js', '/drops.js', '/chup.js', '/admin.js', '/install.js', '/news.js'];
+const CACHE = 'khung-27';
+const SHELL = ['/', '/style.css', '/theme.js', '/app.js', '/ui.js', '/icons.js', '/files.js', '/extras.js', '/drops.js', '/chup.js', '/admin.js', '/install.js', '/news.js', '/photos.js'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((l) => Promise.all(l.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

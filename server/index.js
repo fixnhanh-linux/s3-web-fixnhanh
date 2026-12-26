@@ -25,6 +25,7 @@ import extras from './routes/extras.js';
 import admin from './routes/admin.js';
 import push from './routes/push.js';
 import partner from './routes/partner.js';
+import photos, { inbox } from './routes/photos.js';
 import { sendProfile } from './iphone.js';
 
 if (config.adminEmail && config.adminPassword && !db.get("SELECT 1 FROM users WHERE role='admin'")) {
@@ -61,8 +62,9 @@ api.use((req, res, next) => {
   res.status(503).json({ error: 'Trang đang bảo trì. Vui lòng quay lại sau.' });
 });
 // buckets chặn mọi request chưa đăng nhập nên phải đứng sau các nhóm có phần công khai.
-api.use(account, shares, drops, extras, keys, manage, admin, push, stores, remotes, buckets);
+api.use(account, shares, drops, extras, photos, keys, manage, admin, push, stores, remotes, buckets);
 api.use((_req, res) => res.status(404).json({ error: 'Không tìm thấy.' }));
+app.use('/anh', inbox);
 app.use('/api/partner', partner);
 app.use('/api', api);
 
@@ -105,6 +107,7 @@ const server = app.listen(config.port, (err) => {
   const boot = () => startDrops().catch((e) => { console.error('drops', e.message); setTimeout(boot, 10000).unref(); });
   boot();
 });
+server.requestTimeout = 30 * 60000; // video dài gửi từ phím tắt iPhone cần hơn 5 phút mặc định
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => {
   stopWorker(); stopDrops(); stopMirrors(); stopPushes();
   server.close(() => { db.close(); process.exit(0); });

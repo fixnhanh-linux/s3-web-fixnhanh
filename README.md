@@ -99,6 +99,8 @@ Bỏ `SERVER_URL` thì app hỏi địa chỉ ở lần mở đầu. Giữ lại
 - **File cài từ trang (`/tai/iphone.mobileconfig`).** Mở trang bằng Safari, bấm **Cài app**, rồi **Tải file cài**. File đặt biểu tượng của trang ra màn hình chính, mở toàn màn hình, không cần tài khoản Apple. iPhone ghi "Chưa xác minh" vì file không có chữ ký số. Trang phải có HTTPS thì dùng được ngoài mạng nội bộ.
 - **App riêng (`mobile/ios`, file `.ipa`).** App viết bằng Swift, không dùng trang web. Đăng nhập bằng khoá S3 (nối thẳng tới Long Vân, Amazon, R2, MinIO…, không cần máy chủ này) hoặc tài khoản FixNhanh. Gửi ảnh, video, file; tải về, xem, đổi tên, xoá, tạo liên kết. Đăng nhập bằng tài khoản thì có thêm tổng quan, chia sẻ, access key, nhận file, gói, thông báo và hoạt động như trên trang; phần quản trị vẫn dùng trên web. Việc gửi và tải cần giữ app mở. Apple chỉ cho dựng trên máy Mac: vào mục Actions của kho mã trên GitHub, chọn **App iPhone**, bấm **Run workflow**, xong thì tải `fixnhanh-iphone`. Ra bản mới: tăng `MARKETING_VERSION` trong `mobile/ios/project.yml`, dựng, chép file vào `apps/fixnhanh-s3.ipa`, ghi số bản và ghi chú vào `apps/iphone.json` rồi triển khai lại trang; app sẽ tự báo và cho cập nhật qua SideStore hoặc AltStore. File chưa ký nên iPhone chưa cài thẳng được. Ký bằng Apple ID miễn phí (ví dụ qua Sideloadly) thì dùng được 7 ngày rồi phải ký lại; muốn phát cho khách cần tài khoản Apple Developer trả phí.
 
+**Tự sao lưu ảnh iPhone không cần cài app** (Menu > Sao lưu ảnh iPhone): app Phím tắt gửi ảnh tới `/anh/<mã>`. Liên kết chỉ gửi vào được, ảnh trùng nội dung thì bỏ qua. Nếu đặt sau Cloudflare, mỗi file bị giới hạn theo mức tải lên của gói Cloudflare.
+
 ## Trang quản trị
 
 | Mục | Làm được gì |

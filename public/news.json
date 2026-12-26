@@ -1,9 +1,8 @@
 {
-  "version": "26.12.26",
+  "version": "26.12.26-2",
   "items": [
-    "Mở app hiện logo rồi vào thẳng đăng nhập",
+    "Tự sao lưu ảnh iPhone, không cần cài app: mở Menu, chọn Sao lưu ảnh iPhone",
     "Tải file và tải ZIP xong quay lại được app",
-    "Nút Sao chép bấm là chép luôn",
-    "Có thông báo mỗi khi trang có bản mới"
+    "Nút Sao chép bấm là chép luôn"
   ]
 }
