@@ -1,4 +1,4 @@
-// Dựng FixNhanhChup.exe và FixNhanhKho.exe bằng trình biên dịch có sẵn trong Windows: npm run windows
+// Dựng FixNhanhChup.exe, FixNhanhKho.exe (vào apps/) và FixNhanhMayChu.exe (vào dist/, chỉ cho người quản trị) bằng trình biên dịch có sẵn trong Windows: npm run windows
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,12 +9,12 @@ import { iconPng } from '../../server/icon.js';
 import { COLORS, DEFAULT_COLOR } from '../../server/colors.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '../..'), out = path.join(root, 'apps');
-// Dựng riêng một app: build.mjs chup | kho. Bản thử: build.mjs --test <file.exe> [kho]
+// Dựng riêng một app: build.mjs chup | kho | maychu. Bản thử: build.mjs --test <file.exe> [kho | maychu]
 const args = process.argv.slice(2), test = args[0] === '--test' ? path.resolve(args[1]) : null;
 const only = test ? args[2] || 'chup' : args[0];
-if (only && !['chup', 'kho'].includes(only)) throw new Error('Chỉ có chup hoặc kho.');
+if (only && !['chup', 'kho', 'maychu'].includes(only)) throw new Error('Chỉ có chup, kho hoặc maychu.');
 // Hai app cùng logo; app kho nền sáng để dễ phân biệt trên thanh tác vụ.
-const LOOK = { chup: COLORS[DEFAULT_COLOR], kho: { main: '#d5e6ff', mark: '#3f9be8', bar: '#1d4f9f' } };
+const LOOK = { chup: COLORS[DEFAULT_COLOR], kho: { main: '#d5e6ff', mark: '#3f9be8', bar: '#1d4f9f' }, maychu: { main: '#12305f', mark: '#4fd1a5' } };
 process.chdir(here);
 /** Icon Windows: cỡ nhỏ lưu dạng điểm ảnh thô, 256 lưu PNG. */
 function ico(look) {
@@ -35,10 +35,11 @@ function ico(look) {
 const SHARED = ['Common', 'Config', 'Api', 'Setup'];
 const APPS = {
   chup: { exe: 'FixNhanhChup.exe', main: 'Tests', tests: 'Tests.cs', src: ['Native', 'Shot', 'Backup', 'BackupForm', 'Overlay', 'Editor', 'Dialogs', 'Tray'] },
-  kho: { exe: 'FixNhanhKho.exe', main: 'KhoTests', tests: 'kho/KhoTests.cs', src: ['kho/Kho', 'kho/Look', 'kho/Store', 'kho/Jobs', 'kho/DragOut', 'kho/KhoForm', 'kho/Menu', 'kho/Forms', 'kho/Vault', 'kho/Dav', 'kho/Drive', 'kho/More', 'kho/Remote', 'kho/Plus', 'kho/S3', 'kho/Tabs'] },
+  kho: { exe: 'FixNhanhKho.exe', main: 'KhoTests', tests: 'kho/KhoTests.cs', src: ['kho/Kho', 'kho/Look', 'kho/Login', 'kho/Store', 'kho/Jobs', 'kho/DragOut', 'kho/KhoForm', 'kho/Menu', 'kho/Forms', 'kho/Vault', 'kho/Dav', 'kho/Drive', 'kho/More', 'kho/Remote', 'kho/Plus', 'kho/S3', 'kho/Tabs'] },
+  maychu: { exe: '../dist/FixNhanhMayChu.exe', main: 'MayChuTests', tests: 'maychu/MayChuTests.cs', src: ['kho/Look', 'maychu/MayChu', 'maychu/Wsl', 'maychu/Tune', 'maychu/TunePage', 'maychu/MainForm'] },
 };
 const csc = path.join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
-fs.mkdirSync(out, { recursive: true });
+for (const d of [out, path.join(root, 'dist')]) fs.mkdirSync(d, { recursive: true });
 for (const [id, a] of Object.entries(APPS)) {
   if (only && id !== only) continue;
   const exe = test || path.join(out, a.exe), icon = path.join(os.tmpdir(), `fn-${id}-${process.pid}.ico`);

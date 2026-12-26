@@ -65,6 +65,13 @@ File cài Linux tự bật khi máy có từ 4 GB RAM; ép bật hoặc tắt b�
 - **Mở để sửa**: bản tạm nằm trong `%TEMP%\FixNhanhKho`, bấm lưu ở app khác thì tự gửi lên. File trên kho đã bị sửa ở nơi khác thì hỏi trước khi thay. Không mở thẳng file có thể tự chạy.
 - Dựng: `node desktop/windows/build.mjs kho`. Kiểm tra: `node --test test/kho.test.js test/khomenu.test.js test/khodrive.test.js test/khomore.test.js` (chỉ trên Windows).
 
+## App Windows trông máy chủ (WSL)
+
+`dist/FixNhanhMayChu.exe`, chỉ dành cho người quản trị nên không cho tải trên web. Cài trên máy Windows đang chạy trang trong WSL. Xem tình trạng từng phần, bật, tắt, khởi động lại, sao lưu ra thư mục Windows, đặt lịch sao lưu, khôi phục, xem nhật ký, cập nhật và nối tên miền bằng `fixnhanh-install.sh`.
+Thẻ **Tối ưu Windows**: xem app ngốn bộ nhớ và đóng bớt, tắt app tự chạy (đúng công tắc của Task Manager), tắt dịch vụ ít dùng (nhớ kiểu cũ để bật lại), tắt hiệu ứng, dọn file tạm quá 3 ngày, đổ thùng rác, đặt mức bộ nhớ cho WSL. App điều khiển từ xa, diệt virus và WSL được giữ lại.
+App phải chạy (cạnh đồng hồ) để giữ WSL không tự tắt và máy không tự ngủ; trang hoặc đường Cloudflare hỏng thì app tự bật lại. Thoát app thì mọi thứ đó dừng theo.
+Dựng: `node desktop/windows/build.mjs maychu`. Kiểm tra: `node --test test/maychu.test.js` (cần Windows và Docker). Mã ở `desktop/windows/maychu/`.
+
 ## App Windows: chụp màn hình và tự sao lưu
 
 Tải ở mục **App Windows** trên web (`/chup`), hoặc chạy `apps/FixNhanhChup.exe`. App tự cài cho người dùng hiện tại, không cần quyền quản trị; gỡ trong **Cài đặt Windows > Ứng dụng**. Chụp vùng, cửa sổ, toàn màn hình, trang dài; kéo xong thả tay là có nút vẽ, chép, lưu, lấy link tại chỗ; đổi phím tắt; ghim; lấy mã màu; gửi ảnh hoặc file lên mục Gửi file rồi chép link.
