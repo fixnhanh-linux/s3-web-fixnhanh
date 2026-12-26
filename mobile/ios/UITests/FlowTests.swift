@@ -120,9 +120,11 @@ final class FlowTests: XCTestCase {
         type("dk-mat-khau", "mat-khau-thu-1\n")
         snap("1c-dang-ky")
         tap(any("dk-tao"))
-        later()
         let news = app.alerts.firstMatch
         see(news)
+        // Bảng lưu mật khẩu của iPhone nằm đè lên thông báo, bấm Not Now trước.
+        sleep(3)
+        if !news.buttons["Để sau"].isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.315, dy: 0.63)).tap(); sleep(2) }
         XCTAssertTrue(news.label.hasPrefix("Có bản mới"), news.label)
         snap("13-co-ban-moi")
         tap(news.buttons["Để sau"])
