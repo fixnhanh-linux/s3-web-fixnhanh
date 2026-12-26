@@ -98,6 +98,8 @@ test('cài được thành app: manifest, icon PNG, service worker', async () =>
   assert.match(x, /<key>PayloadType<\/key><string>com\.apple\.webClip\.managed<\/string>/); assert.ok(x.includes(`<key>URL</key><string>${S.url}/</string>`)); assert.equal(Buffer.from(/<data>(.*?)<\/data>/s.exec(x)[1], 'base64').toString('latin1', 1, 4), 'PNG');
   const ids = [...x.matchAll(/PayloadUUID<\/key><string>([^<]+)/g)].map((m) => m[1]); assert.equal(new Set(ids).size, 2); assert.ok(ids.every((i) => /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(i))); assert.equal(await (await get('/tai/iphone.mobileconfig')).text(), x);
   S.sql("INSERT OR REPLACE INTO settings(k,v) VALUES('site_name','A & <B>')"); const y = await (await get('/tai/iphone.mobileconfig')).text(); assert.ok(y.includes('A &amp; &lt;B&gt;') && !y.includes('<B>'));
+  const src = await (await get('/tai/iphone.json')).json(), v = src.apps[0].versions[0], ipa = await get('/tai/fixnhanh-s3.ipa'), body = Buffer.from(await ipa.arrayBuffer());
+  assert.equal(src.apps[0].bundleIdentifier, 'vn.fixnhanh.s3'); assert.match(v.version, /^\d+(\.\d+)+$/); assert.equal(v.downloadURL, `${S.url}/tai/fixnhanh-s3.ipa`); assert.equal(v.size, body.length); assert.equal(body.toString('latin1', 0, 2), 'PK');
   const sw = await (await get('/sw.js')).text();
   for (const f of JSON.parse(/SHELL = (\[.*?\])/s.exec(sw)[1].replaceAll("'", '"'))) assert.ok((await get(f)).ok && (f === '/' || !(await get(f)).headers.get('content-type').includes('html')), `${f} phải tồn tại để lưu sẵn`);
 });
