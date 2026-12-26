@@ -48,7 +48,12 @@ final class FlowTests: XCTestCase {
         type("mat-khau", secret + "\n")
         tap(any("dang-nhap"))
         later()
-        tap(any("kho-" + bucket))
+        let first = any("kho-" + bucket)
+        see(first)
+        snap("1b-vao-kho")
+        // Bảng lưu mật khẩu nằm ở tiến trình khác, chỉ bấm được theo vị trí.
+        if !first.isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.317, dy: 0.626)).tap(); sleep(2) }
+        tap(first)
 
         tap(any("them"))
         snap("2-them")

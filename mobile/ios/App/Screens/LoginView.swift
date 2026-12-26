@@ -94,7 +94,10 @@ struct LoginView: View {
             do {
                 if kind == .s3 {
                     let b = trim(bucket).isEmpty ? at.bucket : trim(bucket)
-                    try await store.add(Account(kind: .s3, root: at.root, user: trim(user), secret: trim(secret), bucket: b, region: trim(region)))
+                    // Xoá ô khoá trước khi rời màn hình, nếu không iPhone hỏi lưu nó như mật khẩu. Vào không được thì trả lại.
+                    let key = trim(secret)
+                    secret = ""
+                    do { try await store.add(Account(kind: .s3, root: at.root, user: trim(user), secret: key, bucket: b, region: trim(region))) } catch { secret = key; throw error }
                     dismiss()
                 } else {
                     guard let root = Site.clean(root) else { throw Fault(text: "Địa chỉ chưa đúng.") }
