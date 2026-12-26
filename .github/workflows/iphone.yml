@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       server_url:
-        description: Địa chỉ trang điền sẵn, ví dụ https://ten-mien-cua-ban. Bỏ trống thì app hỏi khi mở.
+        description: Địa chỉ trang điền sẵn, ví dụ https://ten-mien-cua-ban. Bỏ trống thì người dùng tự nhập.
         required: false
         default: ""
 permissions:
@@ -12,23 +12,41 @@ permissions:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     defaults: { run: { working-directory: mobile/ios } }
     env:
       SERVER_URL: ${{ inputs.server_url }}
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen && xcodegen
-      - name: Chạy thử trên iPhone giả lập
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.25", cache: false }
+      - uses: actions/cache@v4
+        id: minio
+        with: { path: ~/go/bin/minio, key: minio-RELEASE.2025-10-15T17-29-55Z }
+      - name: Mở kho và trang thử
+        working-directory: .
+        run: |
+          [ -x ~/go/bin/minio ] || CGO_ENABLED=0 go install -trimpath github.com/minio/minio@RELEASE.2025-10-15T17-29-55Z
+          npm ci --omit=dev --no-audit --no-fund
+          export MINIO_ROOT_USER=thu$(openssl rand -hex 6) MINIO_ROOT_PASSWORD=$(openssl rand -hex 16) ADMIN_EMAIL=thu@test.local ADMIN_PASSWORD=$(openssl rand -hex 12)
+          D=$RUNNER_TEMP/thu; mkdir -p "$D/kho" "$D/web" mobile/ios/build/anh
+          nohup ~/go/bin/minio server "$D/kho" --address 127.0.0.1:9000 > "$D/minio.log" 2>&1 &
+          curl -sf --retry 60 --retry-delay 1 --retry-all-errors http://localhost:9000/minio/health/live
+          curl -sf -X PUT --aws-sigv4 aws:amz:us-east-1:s3 --user "$MINIO_ROOT_USER:$MINIO_ROOT_PASSWORD" http://localhost:9000/thu-iphone
+          NO_ENV_FILE=1 PORT=8088 APP_URL=http://localhost:8088 S3_ENDPOINT=http://localhost:9000 DATA_DIR="$D/web" nohup node server/index.js > "$D/web.log" 2>&1 &
+          curl -sf --retry 60 --retry-delay 1 --retry-all-errors http://localhost:8088/healthz || { cat "$D/web.log"; exit 1; }
+          # xcodebuild chuyển các biến TEST_RUNNER_ vào bài thử.
+          { echo "TEST_RUNNER_THU_S3=http://localhost:9000"; echo "TEST_RUNNER_THU_KEY=$MINIO_ROOT_USER"; echo "TEST_RUNNER_THU_SECRET=$MINIO_ROOT_PASSWORD"; echo "TEST_RUNNER_THU_KHO=thu-iphone"
+            echo "TEST_RUNNER_THU_WEB=http://localhost:8088"; echo "TEST_RUNNER_THU_EMAIL=$ADMIN_EMAIL"; echo "TEST_RUNNER_THU_PASS=$ADMIN_PASSWORD"; echo "TEST_RUNNER_THU_ANH=$PWD/mobile/ios/build/anh"; } >> "$GITHUB_ENV"
+      - name: Bấm thử trên iPhone giả lập
         run: |
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
-          xcodebuild test -quiet -project FixNhanhS3.xcodeproj -scheme FixNhanhS3 -destination "id=$ID" -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO "SERVER_URL=$SERVER_URL"
-          xcrun simctl bootstatus "$ID" -b
-          xcrun simctl install "$ID" build/sim/Build/Products/Debug-iphonesimulator/FixNhanhS3.app
-          xcrun simctl launch "$ID" vn.fixnhanh.s3
-          sleep 8
-          xcrun simctl io "$ID" screenshot build/man-hinh.png
-          xcrun simctl spawn "$ID" launchctl list | grep -q vn.fixnhanh.s3
+          xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          xcodebuild test -quiet -project FixNhanhS3.xcodeproj -scheme FixNhanhS3 -destination "id=$ID" -derivedDataPath build/sim -parallel-testing-enabled NO "SERVER_URL=$SERVER_URL"
       - name: Dựng .ipa chưa ký
         run: |
           xcodebuild build -quiet -project FixNhanhS3.xcodeproj -scheme FixNhanhS3 -configuration Release -sdk iphoneos -destination generic/platform=iOS -derivedDataPath build/may CODE_SIGNING_ALLOWED=NO "SERVER_URL=$SERVER_URL"
@@ -40,5 +58,5 @@ jobs:
           name: fixnhanh-iphone
           path: |
             mobile/ios/build/fixnhanh-s3.ipa
-            mobile/ios/build/man-hinh.png
+            mobile/ios/build/anh
           if-no-files-found: ignore

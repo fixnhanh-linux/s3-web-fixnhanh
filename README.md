@@ -97,7 +97,7 @@ Bỏ `SERVER_URL` thì app hỏi địa chỉ ở lần mở đầu. Giữ lại
 **iPhone, iPad.** Có hai cách:
 
 - **File cài từ trang (`/tai/iphone.mobileconfig`).** Mở trang bằng Safari, bấm **Cài app**, rồi **Tải file cài**. File đặt biểu tượng của trang ra màn hình chính, mở toàn màn hình, không cần tài khoản Apple. iPhone ghi "Chưa xác minh" vì file không có chữ ký số. Trang phải có HTTPS thì dùng được ngoài mạng nội bộ.
-- **App riêng (`mobile/ios`, file `.ipa`).** Apple chỉ cho dựng trên máy Mac: vào mục Actions của kho mã trên GitHub, chọn **App iPhone**, bấm **Run workflow**, xong thì tải `fixnhanh-iphone`. File chưa ký nên iPhone chưa cài thẳng được. Ký bằng Apple ID miễn phí (ví dụ qua Sideloadly) thì dùng được 7 ngày rồi phải ký lại; muốn phát cho khách cần tài khoản Apple Developer trả phí.
+- **App riêng (`mobile/ios`, file `.ipa`).** App viết bằng Swift, không dùng trang web. Đăng nhập bằng khoá S3 (nối thẳng tới Long Vân, Amazon, R2, MinIO…, không cần máy chủ này) hoặc tài khoản FixNhanh. Gửi ảnh, video, file; tải về, xem, đổi tên, xoá, tạo liên kết. Đăng nhập bằng tài khoản thì có thêm tổng quan, chia sẻ, access key, nhận file, gói, thông báo và hoạt động như trên trang; phần quản trị vẫn dùng trên web. Việc gửi và tải cần giữ app mở. Apple chỉ cho dựng trên máy Mac: vào mục Actions của kho mã trên GitHub, chọn **App iPhone**, bấm **Run workflow**, xong thì tải `fixnhanh-iphone`. File chưa ký nên iPhone chưa cài thẳng được. Ký bằng Apple ID miễn phí (ví dụ qua Sideloadly) thì dùng được 7 ngày rồi phải ký lại; muốn phát cho khách cần tài khoản Apple Developer trả phí.
 
 ## Trang quản trị
 

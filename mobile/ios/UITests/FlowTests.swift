@@ -1,0 +1,153 @@
+import XCTest
+
+/// Bấm qua các màn hình như người dùng, với kho thật mở trên máy dựng.
+final class FlowTests: XCTestCase {
+    private let env = ProcessInfo.processInfo.environment
+    private var app = XCUIApplication()
+
+    override func setUp() { continueAfterFailure = false }
+
+    private func snap(_ name: String) {
+        let s = XCUIScreen.main.screenshot()
+        if let d = env["THU_ANH"] { try? s.pngRepresentation.write(to: URL(fileURLWithPath: d).appendingPathComponent(name + ".png")) }
+    }
+    private func any(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
+    private func see(_ e: XCUIElement, _ secs: Double = 20) { if !e.waitForExistence(timeout: secs) { snap("loi"); XCTFail("Không thấy \(e)\n\(app.debugDescription)") } }
+    private func tap(_ e: XCUIElement) { see(e); e.tap() }
+    /// waitForNonExistence chỉ có trên Xcode mới, nên tự viết để dựng được ở mọi bản.
+    private func gone(_ e: XCUIElement) -> Bool { for _ in 0..<50 { if !e.exists { return true }; usleep(200_000) }; return false }
+    private func type(_ id: String, _ text: String) { let e = any(id); tap(e); e.typeText(text) }
+    private func tab(_ name: String) { tap(app.tabBars.buttons[name]) }
+
+    private func start() {
+        app.launchEnvironment = ["THU_SACH": "1", "THU_FILE": "1"]
+        app.launchArguments = ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
+        app.launch()
+        see(any("logo"))
+        snap("0-logo")
+        XCTAssertTrue(gone(any("logo")))
+        see(any("dang-nhap"))
+    }
+    private func later() {
+        for n in ["Not Now", "Để sau", "Lúc khác"] { let b = app.buttons[n]; if b.waitForExistence(timeout: 1) { b.tap() } }
+    }
+
+    func testS3() throws {
+        guard let root = env["THU_S3"], let key = env["THU_KEY"], let secret = env["THU_SECRET"], let bucket = env["THU_KHO"] else { throw XCTSkip("Không có kho thử") }
+        start()
+        snap("1-dang-nhap")
+        tap(app.buttons["Khoá S3"])
+        type("dia-chi", root)
+        type("tai-khoan", key)
+        type("mat-khau", secret + "\n")
+        tap(any("dang-nhap"))
+        later()
+        tap(any("kho-" + bucket))
+
+        tap(any("them"))
+        snap("2-them")
+        tap(app.buttons["Thư mục mới"])
+        type("ten", "Hoá đơn")
+        tap(app.buttons["Tạo"])
+        tap(any("muc-Hoá đơn"))
+        tap(any("them"))
+        tap(app.buttons["Gửi file thử"])
+        let file = any("muc-báo cáo thử.txt")
+        see(file)
+        snap("3-file")
+
+        file.press(forDuration: 1.2)
+        tap(app.buttons["Đổi tên"])
+        let name = any("ten")
+        tap(name)
+        name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + "đã sửa.txt")
+        tap(app.buttons["Lưu"])
+        let fixed = any("muc-đã sửa.txt")
+        see(fixed)
+
+        fixed.tap()
+        see(app.buttons["Đóng"])
+        sleep(3)
+        snap("4-xem")
+        app.buttons["Đóng"].tap()
+
+        fixed.press(forDuration: 1.2)
+        tap(app.buttons["Tải về máy"])
+        tab("Đã tải")
+        see(any("tep-đã sửa.txt"))
+        snap("5-da-tai")
+        tab("Gửi & tải")
+        see(any("viec-đã sửa.txt"))
+        snap("6-gui-tai")
+
+        tab("Kho")
+        fixed.press(forDuration: 1.2)
+        tap(app.buttons["Xoá"])
+        tap(app.buttons["Xoá"].firstMatch)
+        see(app.staticTexts["Thư mục trống"])
+
+        // Mở lại app thì vẫn đang đăng nhập.
+        app.terminate()
+        app.launchEnvironment = [:]
+        app.launch()
+        see(any("kho-" + bucket))
+        snap("7-kho")
+        tab("Tài khoản")
+        tap(any("dang-xuat"))
+        tap(app.buttons["Đăng xuất"].firstMatch)
+        see(any("dang-nhap"))
+    }
+
+    func testWeb() throws {
+        guard let root = env["THU_WEB"], let mail = env["THU_EMAIL"], let pass = env["THU_PASS"] else { throw XCTSkip("Không có trang thử") }
+        start()
+        type("dia-chi", root)
+        type("tai-khoan", mail)
+        type("mat-khau", "sai-mat-khau\n")
+        tap(any("dang-nhap"))
+        see(app.staticTexts["Email hoặc mật khẩu không đúng."])
+        type("mat-khau", String(repeating: XCUIKeyboardKey.delete.rawValue, count: 20) + pass + "\n")
+        tap(any("dang-nhap"))
+        later()
+        see(any("dung-luong"))
+        snap("8-tong-quan")
+
+        tab("Bucket")
+        tap(app.navigationBars.buttons["Tạo kho"])
+        type("ten", "thu-man-hinh")
+        tap(app.buttons["Tạo"])
+        tap(any("kho-thu-man-hinh"))
+        tap(any("them"))
+        tap(app.buttons["Gửi file thử"])
+        let file = any("muc-báo cáo thử.txt")
+        see(file)
+        file.press(forDuration: 1.2)
+        tap(app.buttons["Tạo liên kết"])
+        tap(app.buttons["7 ngày"])
+        sleep(3)
+        snap("9-lien-ket")
+        app.swipeDown(velocity: .fast)
+
+        tab("Chia sẻ")
+        see(app.staticTexts["báo cáo thử.txt"])
+        snap("10-chia-se")
+        tab("Access key")
+        tap(app.navigationBars.buttons["Tạo key"])
+        type("ten-key", "iPhone")
+        tap(app.navigationBars.buttons["Tạo"])
+        see(any("khoa-an"))
+        tap(app.buttons["Tôi đã lưu"])
+        see(app.staticTexts["iPhone"])
+        snap("11-access-key")
+        tab("Menu")
+        snap("12-menu")
+        for m in ["Nhận file", "Gói", "Thông báo", "Hoạt động", "Gửi & tải", "Đã tải"] {
+            tap(any("menu-" + m))
+            see(app.navigationBars[m])
+            XCTAssertFalse(app.buttons["Thử lại"].waitForExistence(timeout: 2), m)
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        tap(any("menu-Tài khoản"))
+        see(any("dang-xuat"))
+    }
+}

@@ -4,8 +4,8 @@ options:
   deploymentTarget: { iOS: "15.0" }
 settings:
   SWIFT_VERSION: "5.0"
-  MARKETING_VERSION: "1.0"
-  CURRENT_PROJECT_VERSION: "1"
+  MARKETING_VERSION: "2.0"
+  CURRENT_PROJECT_VERSION: "2"
   SERVER_URL: ""
 targets:
   FixNhanhS3:
@@ -24,15 +24,15 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: vi
         ServerURL: $(SERVER_URL)
-        UILaunchScreen: {}
+        UILaunchScreen: { UIColorName: LogoNen, UIImageName: Logo }
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         # File tải về hiện trong ứng dụng Tệp, mục Trên iPhone.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        # HTTP chỉ được Site.clean chấp nhận với địa chỉ trong mạng nội bộ.
-        NSAppTransportSecurity: { NSAllowsArbitraryLoadsInWebContent: true, NSAllowsLocalNetworking: true }
-        NSLocalNetworkUsageDescription: Để mở trang lưu trữ đặt trong mạng nội bộ của bạn.
+        # App tự chặn HTTP ngoài mạng nội bộ, xem Net.safe.
+        NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
+        NSLocalNetworkUsageDescription: Để mở kho lưu trữ đặt trong mạng nội bộ của bạn.
         NSCameraUsageDescription: Để chụp ảnh, quay video rồi gửi lên kho.
         NSMicrophoneUsageDescription: Để quay video có tiếng rồi gửi lên kho.
         NSPhotoLibraryAddUsageDescription: Để lưu ảnh và video tải từ kho vào Ảnh.
@@ -43,7 +43,14 @@ targets:
     settings:
       GENERATE_INFOPLIST_FILE: "YES"
     dependencies: [{ target: FixNhanhS3 }]
+  FixNhanhS3UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      GENERATE_INFOPLIST_FILE: "YES"
+    dependencies: [{ target: FixNhanhS3 }]
 schemes:
   FixNhanhS3:
     build: { targets: { FixNhanhS3: all } }
-    test: { targets: [FixNhanhS3Tests] }
+    test: { targets: [FixNhanhS3Tests, FixNhanhS3UITests] }
