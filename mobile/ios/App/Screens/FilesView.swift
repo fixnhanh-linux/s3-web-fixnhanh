@@ -23,19 +23,22 @@ struct FilesView: View {
     @State private var note = ""
     @State private var busy = ""
     @State private var importing = false
+    @State private var versioned: Bool
 
     init(account: Account, drive: Drive, bucket: Bucket, prefix: String) {
         self.account = account
         self.drive = drive
         self.bucket = bucket
         self.prefix = prefix
+        _versioned = State(initialValue: bucket.versioned)
     }
 
     enum Sheet: Identifiable {
-        case folder, rename(Item), photos, camera, open(Item), share(Shared)
+        case folder, trash, rename(Item), photos, camera, open(Item), share(Shared)
         var id: String {
             switch self {
             case .folder: return "folder"
+            case .trash: return "trash"
             case .rename(let i): return "rename" + i.key
             case .photos: return "photos"
             case .camera: return "camera"
@@ -44,6 +47,9 @@ struct FilesView: View {
             }
         }
     }
+
+    /// Thư mục con mở ra phải biết thùng rác vừa được bật.
+    private var inner: Bucket { var b = bucket; b.versioned = versioned; return b }
 
     private var shown: [Item] {
         let l = find.isEmpty ? items : items.filter { $0.name.localizedStandardContains(find) }
@@ -78,7 +84,7 @@ struct FilesView: View {
             .confirmationDialog(killTitle, isPresented: Binding(get: { !kill.isEmpty }, set: { if !$0 { kill = [] } }), titleVisibility: .visible, presenting: kill) { l in
                 Button("Xoá", role: .destructive) { erase(l) }
                 Button("Huỷ", role: .cancel) {}
-            } message: { l in Text(l.contains { $0.isFolder } ? "Mọi file bên trong thư mục cũng bị xoá và có thể không lấy lại được." : "File có thể không lấy lại được.") }
+            } message: { l in Text((l.contains { $0.isFolder } ? "Mọi file bên trong thư mục cũng bị xoá. " : "") + (versioned ? "File được chuyển vào thùng rác và lấy lại được." : "File có thể không lấy lại được.")) }
             .confirmationDialog("Liên kết mở được trong bao lâu?", isPresented: Binding(get: { link != nil }, set: { if !$0 { link = nil } }), titleVisibility: .visible, presenting: link) { i in
                 ForEach(account.kind == .s3 ? [1, 24, 168] : [24, 168, 720], id: \.self) { h in Button(h == 1 ? "1 giờ" : "\(h / 24) ngày") { share(i, h) } }
                 Button("Huỷ", role: .cancel) {}
@@ -110,7 +116,7 @@ struct FilesView: View {
     @ViewBuilder private func row(_ i: Item) -> some View {
         Group {
             if i.isFolder {
-                NavigationLink { FilesView(account: account, drive: drive, bucket: bucket, prefix: i.key) } label: { Row(item: i, bucket: bucket.name, drive: drive) }
+                NavigationLink { FilesView(account: account, drive: drive, bucket: inner, prefix: i.key) } label: { Row(item: i, bucket: bucket.name, drive: drive) }
             } else if mode == .active { Row(item: i, bucket: bucket.name, drive: drive) } else {
                 Button { sheet = .open(i) } label: { Row(item: i, bucket: bucket.name, drive: drive) }.buttonStyle(.plain)
             }
@@ -150,6 +156,7 @@ struct FilesView: View {
                 }
                 Menu {
                     Button { mode = .active } label: { Label("Chọn nhiều", systemImage: "checkmark.circle") }.disabled(items.isEmpty)
+                    if bucket.owned { Button { sheet = .trash } label: { Label("Thùng rác", systemImage: "trash") } }
                     Picker("Sắp xếp", selection: $sort) { ForEach(Sort.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
                 } label: { Label("Khác", systemImage: "ellipsis.circle") }.accessibilityIdentifier("khac")
             }
@@ -175,6 +182,8 @@ struct FilesView: View {
                 try await drive.makeFolder(bucket.name, prefix + n)
                 await load()
             }
+        case .trash:
+            if let w = drive as? WebDrive { TrashView(web: w, bucket: bucket.name, on: $versioned) { Task { await load() } } }
         case .rename(let i):
             NameSheet(title: "Đổi tên", hint: "Tên mới", button: "Lưu", note: i.isFolder ? "Thư mục nhiều file thì mất một lúc, đừng tắt app." : "", name: i.name) { n in
                 if n != i.name { try await drive.rename(bucket.name, i.key, to: n) }

@@ -7,7 +7,7 @@ final class FlowTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
 
-    override func tearDown() { if (testRun?.totalFailureCount ?? 0) > 0 { snap("loi-cuoi-" + (name.contains("testWeb") ? "web" : "s3")) } }
+    override func tearDown() { if (testRun?.totalFailureCount ?? 0) > 0 { snap("loi-cuoi-" + (name.contains("testWeb") ? "web" : name.contains("SignUp") ? "dang-ky" : "s3")) } }
 
     private func snap(_ name: String) {
         let s = XCUIScreen.main.screenshot()
@@ -21,8 +21,8 @@ final class FlowTests: XCTestCase {
     private func type(_ id: String, _ text: String) { let e = any(id); tap(e); e.typeText(text) }
     private func tab(_ name: String) { tap(app.tabBars.buttons[name]) }
 
-    private func start() {
-        app.launchEnvironment = ["THU_SACH": "1", "THU_FILE": "1"]
+    private func start(_ more: [String: String] = [:]) {
+        app.launchEnvironment = ["THU_SACH": "1", "THU_FILE": "1"].merging(more) { $1 }
         app.launchArguments = ["-AppleLanguages", "(vi)", "-AppleLocale", "vi_VN"]
         app.launch()
         see(any("logo"))
@@ -109,6 +109,27 @@ final class FlowTests: XCTestCase {
         see(any("dang-nhap"))
     }
 
+    /// Tạo tài khoản mới, vào thẳng app và thấy thông báo có bản mới.
+    func testSignUp() throws {
+        guard let root = env["THU_WEB"] else { throw XCTSkip("Không có trang thử") }
+        start(["THU_BAN": "1.0"])
+        tap(any("dang-ky"))
+        type("dk-dia-chi", root)
+        type("dk-ten", "Khach Thu")
+        type("dk-email", "khach\(Int(Date().timeIntervalSince1970))@test.local")
+        type("dk-mat-khau", "mat-khau-thu-1\n")
+        snap("1c-dang-ky")
+        tap(any("dk-tao"))
+        later()
+        let news = app.alerts.firstMatch
+        see(news)
+        XCTAssertTrue(news.label.hasPrefix("Có bản mới"), news.label)
+        snap("13-co-ban-moi")
+        tap(news.buttons["Để sau"])
+        see(any("dung-luong"))
+        see(app.staticTexts["Xin chào, Khach Thu"])
+    }
+
     func testWeb() throws {
         guard let root = env["THU_WEB"], let mail = env["THU_EMAIL"], let pass = env["THU_PASS"] else { throw XCTSkip("Không có trang thử") }
         start()
@@ -132,6 +153,28 @@ final class FlowTests: XCTestCase {
         tap(app.buttons["Gửi file thử"])
         let file = any("muc-báo cáo thử.txt")
         see(file)
+
+        // Bật thùng rác, xoá file rồi lấy lại.
+        tap(any("khac"))
+        tap(app.buttons["Thùng rác"])
+        tap(app.buttons["Bật thùng rác"])
+        see(app.staticTexts["Thùng rác trống"])
+        tap(app.navigationBars["Thùng rác"].buttons["Đóng"])
+        see(file)
+        file.press(forDuration: 1.2)
+        tap(app.buttons["Xoá"])
+        see(app.staticTexts["File được chuyển vào thùng rác và lấy lại được."])
+        tap(app.buttons["Xoá"].firstMatch)
+        see(app.staticTexts["Thư mục trống"])
+        tap(any("khac"))
+        tap(app.buttons["Thùng rác"])
+        see(app.buttons["Khôi phục"])
+        snap("9a-thung-rac")
+        tap(app.buttons["Khôi phục"])
+        see(app.staticTexts["Thùng rác trống"])
+        tap(app.navigationBars["Thùng rác"].buttons["Đóng"])
+        see(file)
+
         file.press(forDuration: 1.2)
         tap(app.buttons["Tạo liên kết"])
         tap(app.buttons["7 ngày"])

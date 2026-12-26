@@ -11,6 +11,9 @@ struct Bucket: Identifiable, Hashable {
     var name: String
     var bytes: Int64?
     var canWrite = true
+    /// Kho của chính mình trên trang, nên đổi được cài đặt và có thùng rác.
+    var owned = false
+    var versioned = false
     var id: String { name }
 }
 

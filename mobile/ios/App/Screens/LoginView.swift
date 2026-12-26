@@ -16,6 +16,7 @@ struct LoginView: View {
     @State private var more = false
     @State private var busy = false
     @State private var error = ""
+    @State private var join = false
     /// Trang đã đăng nhập lần trước, hoặc trang điền sẵn khi dựng app.
     private static var home: String { Updates.site }
 
@@ -64,12 +65,14 @@ struct LoginView: View {
                         HStack { Spacer(); if busy { ProgressView() } else { Text("Đăng nhập").bold() }; Spacer() }
                     }.disabled(busy || root.isEmpty || user.isEmpty || secret.isEmpty).accessibilityIdentifier("dang-nhap")
                 } footer: { Text("Khoá đăng nhập được cất trong Chuỗi khoá của iPhone, chỉ có trên máy này.") }
+                if kind == .web { Section { Button("Chưa có tài khoản? Tạo tài khoản") { join = true }.frame(maxWidth: .infinity).accessibilityIdentifier("dang-ky") } }
             }
             .navigationTitle(closable ? "Thêm kho" : "Đăng nhập")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { if closable { Button("Đóng") { dismiss() }.disabled(busy) } } }
         }
         .navigationViewStyle(.stack)
+        .sheet(isPresented: $join) { SignUpView(root: root) { dismiss() } }
         .onAppear {
             if let a = again, root.isEmpty { kind = a.kind; root = a.root; user = a.user; bucket = a.bucket ?? ""; region = a.region }
             if root.isEmpty { root = LoginView.home }

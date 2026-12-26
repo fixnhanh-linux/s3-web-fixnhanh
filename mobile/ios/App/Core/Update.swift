@@ -6,7 +6,12 @@ import SwiftUI
     @Published private(set) var news: News?
     @Published var ask = false
     @Published private(set) var busy = false
-    static let mine = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    static let mine: String = {
+        #if DEBUG
+        if let v = ProcessInfo.processInfo.environment["THU_BAN"] { return v } // giả làm bản cũ để thử thông báo
+        #endif
+        return Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    }()
     private var last = Date.distantPast
 
     /// Trang đã đăng nhập lần trước, hoặc trang điền sẵn khi dựng app.
@@ -45,15 +50,19 @@ import SwiftUI
 
 struct UpdateAlert: ViewModifier {
     @ObservedObject var updates: Updates
+    let account: UUID?
     @Environment(\.scenePhase) private var phase
     @Environment(\.openURL) private var openURL
 
-    init(updates: Updates) { self.updates = updates }
+    init(updates: Updates, account: UUID?) {
+        self.updates = updates
+        self.account = account
+    }
 
     func body(content: Content) -> some View {
         content
             .onChange(of: phase) { p in if p == .active { Task { await updates.check() } } }
-            .task { await updates.check() }
+            .task(id: account) { await updates.check() } // mở app, và ngay sau khi đăng nhập
             .alert("Có bản mới \(updates.news?.version ?? "")", isPresented: $updates.ask, presenting: updates.news) { n in
                 if let u = updates.installer() { Button("Cập nhật") { openURL(u) } } else { Button("Chép liên kết tải") { UIPasteboard.general.string = n.file.absoluteString } }
                 Button("Để sau", role: .cancel) { updates.later() }

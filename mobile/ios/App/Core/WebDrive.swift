@@ -33,10 +33,25 @@ final class WebDrive: Drive {
         if !code.isEmpty { b["code"] = code }
         let (v, a) = try await call(root, "POST", "/login", [:], b, session: nil)
         if (v as? [String: Any])?["need2fa"] as? Bool == true { return nil }
+        return try sid(a)
+    }
+
+    private static func sid(_ a: HTTPURLResponse) throws -> String {
         let set = a.value(forHTTPHeaderField: "Set-Cookie") ?? ""
         guard let m = set.range(of: #"\bsid=[\w-]+"#, options: .regularExpression) else { throw Fault(text: "Địa chỉ này không phải trang FixNhanh S3.") }
         return String(set[m].dropFirst(4))
     }
+
+    enum Joined { case entered(String), waiting(mailed: Bool, approval: Bool) }
+    static func signUp(_ root: String, name: String, email: String, password: String) async throws -> Joined {
+        let (v, a) = try await call(root, "POST", "/register", [:], ["name": name, "email": email, "password": password], session: nil)
+        let r = Row(v as? [String: Any] ?? [:])
+        if r.on("needVerify") || r.on("needApproval") { return .waiting(mailed: r.on("needVerify"), approval: r.on("needApproval")) }
+        return .entered(try sid(a))
+    }
+
+    /// Thông tin công khai của trang: có mở đăng ký không, điều khoản.
+    static func about(_ root: String) async throws -> Row { Row(try await call(root, "GET", "/config", session: nil).0 as? [String: Any] ?? [:]) }
 
     func rows(_ path: String) async throws -> [Row] { (try await ask("GET", path) as? [[String: Any]] ?? []).map { Row($0) } }
     func row(_ path: String) async throws -> Row { Row(map(try await ask("GET", path))) }
@@ -45,7 +60,7 @@ final class WebDrive: Drive {
     struct Row: Identifiable {
         let d: [String: Any]
         init(_ d: [String: Any]) { self.d = d }
-        var id: String { "\(d["id"] ?? d["accessKey"] ?? d["name"] ?? "")" }
+        var id: String { "\(d["id"] ?? d["accessKey"] ?? d["marker"] ?? d["name"] ?? "")" }
         func text(_ k: String) -> String { d[k] as? String ?? "" }
         func num(_ k: String) -> Int64 { (d[k] as? NSNumber)?.int64Value ?? 0 }
         func on(_ k: String) -> Bool { (d[k] as? NSNumber)?.boolValue ?? false }
@@ -54,7 +69,7 @@ final class WebDrive: Drive {
     }
 
     func buckets() async throws -> [Bucket] {
-        (try await ask("GET", "/buckets", ["shared": "1"]) as? [[String: Any]] ?? []).map { Bucket(name: $0["name"] as? String ?? "", bytes: ($0["bytes"] as? NSNumber)?.int64Value, canWrite: ($0["canWrite"] as? Bool ?? true) && !($0["frozen"] as? Bool ?? false)) }
+        (try await ask("GET", "/buckets", ["shared": "1"]) as? [[String: Any]] ?? []).map { Bucket(name: $0["name"] as? String ?? "", bytes: ($0["bytes"] as? NSNumber)?.int64Value, canWrite: ($0["canWrite"] as? Bool ?? true) && !($0["frozen"] as? Bool ?? false), owned: $0["owner"] == nil, versioned: $0["versioning"] as? Bool ?? false) }
     }
 
     func makeBucket(_ name: String) async throws { _ = try await ask("POST", "/buckets", [:], ["name": name]) }

@@ -20,7 +20,7 @@ import SwiftUI
                     try? await Task.sleep(nanoseconds: wait)
                     withAnimation(.easeOut(duration: 0.35)) { splash = false }
                 }
-                .modifier(UpdateAlert(updates: updates))
+                .modifier(UpdateAlert(updates: updates, account: store.current?.id))
                 .environmentObject(updates)
                 .environmentObject(store)
                 .environmentObject(transfers)
@@ -60,7 +60,7 @@ struct Splash: View {
     init() {
         Staging.clear()
         #if DEBUG
-        if Debug.clean { Vault.save([]) }
+        if Debug.clean { Vault.save([]); for k in ["trang", "bo-qua"] { UserDefaults.standard.removeObject(forKey: k) } }
         #endif
         let l = Vault.load(), last = UserDefaults.standard.string(forKey: "dang-mo")
         accounts = l
