@@ -34,17 +34,18 @@ class Board : Control {
   }
 }
 class MainForm : Form {
-  readonly Prefs prefs = Prefs.Load(); readonly Board board = new Board(); readonly Label foot; readonly NotifyIcon tray; readonly Timer clock = new Timer { Interval = 1000 }; readonly CheckBox boot, awake, daily; readonly Pill open, admin, onoff, again, save, back, logs, update, name; readonly Pill[] tabs; public readonly Panel Site = new Panel(); public readonly TunePage Win; public readonly DiskPage Drives; readonly ToolStripMenuItem mOpen, mOnOff;
+  readonly Prefs prefs = Prefs.Load(); readonly Board board = new Board(); readonly Label foot; readonly NotifyIcon tray; readonly Timer clock = new Timer { Interval = 1000 }; readonly CheckBox boot, awake, daily; readonly Pill open, admin, onoff, again, save, back, logs, update, name; readonly Nav[] tabs; readonly Panel side = new Panel(), rest = new Panel(); readonly Panel[] pages; readonly History history = History.Load(); public readonly Panel Site = new Panel(); public readonly TunePage Win; public readonly DiskPage Drives; public readonly WatchPage Seen; public readonly SavePage Saves; public readonly PeoplePage People; public readonly ToolPage Tools; readonly ToolStripMenuItem mOpen, mOnOff;
   string distro; Status last; bool looking, busy, leaving, filling, rebooting; int badLocal, badNet; DateTime next = DateTime.MinValue, healed = DateTime.MinValue, fixedNet = DateTime.MinValue, woke = DateTime.Now; bool? told; bool hidden;
   public static Func<Form, string> AskFile = o => { using (var d = new OpenFileDialog { Title = "Chọn file cài fixnhanh-install.sh", Filter = "File cài (*.sh)|*.sh" }) return d.ShowDialog(o) == DialogResult.OK ? d.FileName : null; };
   public static Func<Form, string, string> AskDir = (o, was) => { using (var d = new FolderBrowserDialog { Description = "Lưu bản sao lưu vào thư mục nào? File này chứa mật khẩu và dữ liệu khách.", SelectedPath = was }) return d.ShowDialog(o) == DialogResult.OK ? d.SelectedPath : null; };
   public static Func<Form, string> AskBackup = o => { using (var d = new OpenFileDialog { Title = "Chọn bản sao lưu", Filter = "Bản sao lưu (fixnhanh-*.tar.gz)|*.tar.gz" }) return d.ShowDialog(o) == DialogResult.OK ? d.FileName : null; }; public static Func<Form, string, bool> Sure = (o, f) => { using (var d = new RestoreForm(f)) return d.ShowDialog(o) == DialogResult.OK; };
-  public bool Busy { get { return busy; } } public string Head { get { return board.Head + " | " + board.Note; } } public string Foot { get { return foot.Text; } } public Status Last { get { return last; } } public Prefs Choice { get { return prefs; } }
+  public bool Busy { get { return busy; } } public string Head { get { return board.Head + " | " + board.Note; } } public string Foot { get { return foot.Text; } } public Status Last { get { return last; } } public string Distro { get { return distro; } } public Prefs Choice { get { return prefs; } }
 
   public MainForm(bool start) {
-    hidden = start; Text = App.Name; Icon = Ui.AppIcon; Font = new Font("Segoe UI", 9.75f); BackColor = Color.White; ForeColor = Skin.Ink; AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; int w = Ui.Px(700), pad = Ui.Px(24), top = Ui.Px(64), tall = Ui.Px(494); ClientSize = new Size(w + pad * 2, top + tall);
-    tabs = new[] { "Trang S3", "Ổ đĩa, RAID", "Tối ưu Windows" }.Select((t, i) => { var b = (Pill)Dlg.Btn(t, () => Turn(i)); b.Icon = new[] { "\uE774", "\uEDA2", "\uE945" }[i]; b.AutoSize = false; b.Margin = Padding.Empty; b.SetBounds(pad + i * Ui.Px(178), Ui.Px(14), Ui.Px(170), Ui.Px(34)); Controls.Add(b); return b; }).ToArray();
-    Site.SetBounds(pad, top, w, tall); Site.BackColor = Color.White; Controls.Add(Site); Win = new TunePage(w, tall, x => RestartWsl()) { Location = new Point(pad, top), Visible = false }; Controls.Add(Win); Drives = new DiskPage(w, tall, () => distro, MoveStore, x => Tip(x, true)) { Location = new Point(pad, top), Visible = false }; Controls.Add(Drives); pad = 0;
+    hidden = start; Text = App.Name; Icon = Ui.AppIcon; Font = new Font("Segoe UI", 9.75f); BackColor = Color.White; ForeColor = Skin.Ink; AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; int w = Ui.Px(700), pad = Ui.Px(24), top = Ui.Px(22), tall = Ui.Px(536), bar = Ui.Px(196); ClientSize = new Size(bar + w + pad * 2, top + tall); side.BackColor = Color.FromArgb(243, 247, 254); side.SetBounds(0, 0, bar, ClientSize.Height); Controls.Add(side); rest.BackColor = Color.White; rest.SetBounds(bar, 0, w + pad * 2, ClientSize.Height); Controls.Add(rest);
+    var words = new[] { "Trang S3", "Ổ đĩa, RAID", "Tối ưu Windows", "Theo dõi", "Khách hàng", "Sao lưu", "Công cụ" }; var icons = new[] { "\uE774", "\uEDA2", "\uE945", "\uE9D9", "\uE716", "\uE74E", "\uE90F" }; Dlg.NewButton = () => new Nav(); tabs = words.Select((t, i) => { var b = (Nav)Dlg.Btn(t, () => Turn(i)); b.Icon = icons[i]; b.AutoSize = false; b.Margin = Padding.Empty; return b; }).ToArray(); Dlg.NewButton = () => new Pill();
+    var brand = new PictureBox { Image = Ui.AppIcon.ToBitmap(), SizeMode = PictureBoxSizeMode.Zoom, Bounds = new Rectangle(Ui.Px(18), Ui.Px(20), Ui.Px(30), Ui.Px(30)) }; side.Controls.Add(brand); side.Controls.Add(new Label { Text = "Máy Chủ", AutoSize = true, Font = new Font("Segoe UI", 12f, FontStyle.Bold), Location = new Point(Ui.Px(54), Ui.Px(22)) }); int ny = Ui.Px(72); foreach (int i in new[] { 0, 3, 4, 5, 1, 6, 2 }) { tabs[i].SetBounds(Ui.Px(12), ny, bar - Ui.Px(24), Ui.Px(38)); side.Controls.Add(tabs[i]); ny += Ui.Px(42); } side.Controls.Add(new Label { Text = "Bản " + App.Version, AutoSize = true, ForeColor = Skin.Mute, Location = new Point(Ui.Px(20), ClientSize.Height - Ui.Px(34)) });
+    Win = new TunePage(w, tall, x => RestartWsl()); Drives = new DiskPage(w, tall, () => distro, MoveStore, Alarm) { Seen = DisksSeen }; Seen = new WatchPage(this, w, tall, history); People = new PeoplePage(this, w, tall); Saves = new SavePage(this, w, tall, prefs); Tools = new ToolPage(this, w, tall, prefs); Site.Size = new Size(w, tall); Site.BackColor = Color.White; pages = new Panel[] { Site, Drives, Win, Seen, People, Saves, Tools }; foreach (var x in pages) { x.Location = new Point(pad, top); x.Visible = false; rest.Controls.Add(x); } pad = 0;
     board.SetBounds(0, 0, w, Ui.Px(272)); Site.Controls.Add(board); int y = Ui.Px(284);
     Func<string, string, Action, bool, Pill> make = (t, icon, a, main) => { var b = (Pill)Dlg.Btn(t, a, main); b.Icon = icon; b.AutoSize = false; b.Margin = Padding.Empty; Site.Controls.Add(b); return b; };
     open = make("Mở trang", "\uE774", () => { if (last != null) Ui.Open(last.Url); }, true); admin = make("Quản trị", "\uE7EF", () => { if (last != null) Ui.Open(last.Url + "/admin"); }, false); onoff = make("Tắt trang", "\uE7E8", Toggle, false); again = make("Khởi động lại", Skin.Again, Restart, false);
@@ -56,18 +57,27 @@ class MainForm : Form {
     foot = new Label { AutoSize = false, AutoEllipsis = true, UseMnemonic = false, ForeColor = Skin.Mute, Bounds = new Rectangle(pad, y + Ui.Px(8), w, Ui.Px(22)) }; Site.Controls.Add(foot); Turn(0);
     var menu = new ContextMenuStrip { Renderer = new MenuLook() }; menu.Items.Add("Mở cửa sổ", null, (s, e) => Front()); mOpen = (ToolStripMenuItem)menu.Items.Add("Mở trang web", null, (s, e) => open.PerformClick()); mOnOff = (ToolStripMenuItem)menu.Items.Add("Tắt trang", null, (s, e) => Toggle()); menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("Thoát", null, (s, e) => Leave1());
     tray = new NotifyIcon { Icon = Ui.AppIcon, Text = App.Name, ContextMenuStrip = menu, Visible = true }; tray.DoubleClick += (s, e) => Front(); tray.BalloonTipClicked += (s, e) => Front();
-    clock.Tick += (s, e) => { if (!looking && !busy && DateTime.Now >= next) Look(); if (!rebooting && !string.IsNullOrEmpty(distro)) { Drives.Watch(); if (last != null && last.Site && DateTime.Now >= nextCheck) Check1(); } }; clock.Start(); Native.Awake(prefs.Awake && prefs.On); Draw();
+    clock.Tick += (s, e) => { if (!looking && !busy && DateTime.Now >= next) Look(); if (!rebooting && !string.IsNullOrEmpty(distro)) { Drives.Watch(); if (last != null && last.Site && DateTime.Now >= nextCheck) Check1(); if (last != null && last.Site && !busy) Saves.Twin(); } }; clock.Start(); Native.Awake(prefs.Awake && prefs.On); Draw();
   }
-  public void Turn(int n) { for (int i = 0; i < 3; i++) { tabs[i].BackColor = i == n ? Ui.Brand : Skin.Tint; tabs[i].ForeColor = i == n ? Color.White : Skin.Ink; tabs[i].Invalidate(); } Site.Visible = n == 0; Drives.Visible = n == 1; Win.Visible = n == 2; }
+  public void Turn(int n) { for (int i = 0; i < pages.Length; i++) { tabs[i].On = i == n; tabs[i].AccessibleDescription = i == n ? "Đang mở" : ""; tabs[i].Invalidate(); if (i != n) pages[i].Visible = false; } pages[n].Visible = true; }
+  /** Báo ở góc màn hình, và ra chuông, Telegram hoặc ntfy nếu trang còn chạy. */
+  public void Alarm(string t) { Tip(t, true); Tell("Máy chủ cần xem", t); }
+  async void Tell(string title, string body) { if (string.IsNullOrEmpty(distro) || last == null || !last.Local) return; try { await Aide.Ask(distro, "bao", Dict("title", title, "body", body), 90); } catch (Exception) { } } // trang bản cũ chưa có lệnh này thì chỉ báo ở máy
+  string diskJson, diskSent;
+  void DisksSeen(DiskMap m, string home, Vol v, long size) {
+    Func<string, object, KeyValuePair<string, object>> kv = (k, x) => new KeyValuePair<string, object>(k, x); Func<KeyValuePair<string, object>[], Dictionary<string, object>> o = l => l.ToDictionary(x => x.Key, x => x.Value);
+    diskJson = Updates.Json(o(new[] { kv("home", home ?? ""), kv("used", size), kv("disks", m.Disks.Select(d => o(new[] { kv("name", d.Name), kv("type", (d.Media == "Unspecified" ? "" : d.Media + " ") + d.Bus), kv("size", d.Size), kv("letters", d.Letters), kv("state", DiskPage.State(d.Health)), kv("bad", d.Bad), kv("use", DiskPage.Use(d)), kv("store", v != null && v.Disk != "" && v.Disk == d.Id) })).ToList()),
+      kv("raids", m.Raids.Select(r => o(new[] { kv("name", r.Name), kv("level", Disks.LevelName(r.Level)), kv("size", r.Size), kv("letters", r.Letters), kv("count", r.Uids.Count), kv("bad", r.Bad), kv("busy", r.Op.Replace(" ", "").Contains("InService")) })).ToList()), kv("vols", m.Vols.Where(x => x.Size > 0).Select(x => o(new[] { kv("letter", x.Letter), kv("label", x.Label), kv("size", x.Size), kv("left", x.Left), kv("store", v == x) })).ToList()) }));
+  }
   protected override void SetVisibleCore(bool v) { if (hidden && v) { hidden = false; if (!IsHandleCreated) CreateHandle(); v = false; } base.SetVisibleCore(v); }
-  protected override void WndProc(ref Message m) { if (m.Msg == Program.Wake) Front(); else if (m.Msg == Program.Quit) { if (!busy && !rebooting && !Drives.Busy) { leaving = true; Close(); Application.Exit(); } } base.WndProc(ref m); }
+  protected override void WndProc(ref Message m) { if (m.Msg == Program.Wake) Front(); else if (m.Msg == Program.Quit) { if (!busy && !rebooting && !Drives.Busy && !Saves.Busy && !Saves.Copying) { leaving = true; Close(); Application.Exit(); } } base.WndProc(ref m); }
   void Front() { Show(); WindowState = FormWindowState.Normal; Activate(); Native.SetForegroundWindow(Handle); next = DateTime.MinValue; }
   protected override void OnFormClosing(FormClosingEventArgs e) {
     if (!leaving && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); if (told == null) told = true; if (!prefs_hint) { prefs_hint = true; Tip("App vẫn chạy cạnh đồng hồ để giữ trang hoạt động."); } return; }
     clock.Stop(); tray.Visible = false; Native.Awake(false); Wsl.Release(); base.OnFormClosing(e);
   }
   bool prefs_hint;
-  void Leave1() { if (busy || rebooting || Win.Busy || Drives.Busy) { Ui.Error("Đang làm dở việc khác. Hãy chờ xong rồi thoát."); return; } if (prefs.On && !Ui.Ask("Thoát app thì trang có thể tự tắt sau ít phút, vì không còn gì giữ WSL chạy. Vẫn thoát?")) return; leaving = true; Close(); Application.Exit(); }
+  void Leave1() { if (busy || rebooting || Win.Busy || Drives.Busy || Saves.Busy || Saves.Copying || Tools.Busy) { Ui.Error("Đang làm dở việc khác. Hãy chờ xong rồi thoát."); return; } if (prefs.On && !Ui.Ask("Thoát app thì trang có thể tự tắt sau ít phút, vì không còn gì giữ WSL chạy. Vẫn thoát?")) return; leaving = true; Close(); Application.Exit(); }
   void Tip(string t, bool bad = false) { if (Ui.Test != null) { Ui.Test("BAO " + t); return; } tray.ShowBalloonTip(6000, App.Name, t, bad ? ToolTipIcon.Warning : ToolTipIcon.Info); }
 
   /** Xem tình trạng, và tự sửa khi trang hỏng dù người dùng muốn nó chạy. */
@@ -76,8 +86,9 @@ class MainForm : Form {
     try {
       if (string.IsNullOrEmpty(distro)) { var d = await Wsl.Find(prefs.Distro); if (IsDisposed) return; distro = d; if (!string.IsNullOrEmpty(d) && d != prefs.Distro) { prefs.Distro = d; prefs.Save(); } if (string.IsNullOrEmpty(d)) { last = null; Draw(); return; } }
       if (prefs.On) { bool had = Wsl.Held; Wsl.Hold(distro); if (!had) woke = DateTime.Now; } else if (!await Wsl.Running(distro)) { last = null; Draw(); return; } // đang tắt thì đừng đánh thức WSL chỉ để hỏi
-      var s = await Wsl.Look(distro); if (IsDisposed || busy) return; if (prefs.Backup > s.Backup.Ticks) s.Backup = new DateTime(prefs.Backup); last = s; if (s.Local) { await Publish(); if (IsDisposed || busy || rebooting) return; if (s.Want != null && prefs.On) { UpdateAll(true); return; } }
-      badLocal = s.Local ? 0 : badLocal + 1; badNet = s.Local && s.Net == false ? badNet + 1 : 0; Draw(); if (!prefs.On) return;
+      var s = await Wsl.Look(distro); if (IsDisposed || busy) return; if (prefs.Backup > s.Backup.Ticks) s.Backup = new DateTime(prefs.Backup); last = s; if (s.Local) { await Publish(); if (diskJson != null && diskJson != diskSent) { var dj = diskJson; if ((await Wsl.Bash(distro, Put("o-dia.json", dj), 40)).Ok) diskSent = dj; } if (IsDisposed || busy || rebooting) return; if (s.Want != null && prefs.On) { UpdateAll(true); return; } }
+      badLocal = s.Local ? 0 : badLocal + 1; badNet = s.Local && s.Net == false ? badNet + 1 : 0; Draw(); if (!prefs.On) { history.Skip(); return; }
+      bool fine = s.Local && s.Net != false; var gap = history.Mark(fine ? true : Math.Max(badLocal, badNet) >= 2 ? (bool?)false : null, s.Local ? "Mất đường ra Internet" : "Trang không trả lời"); if (Seen.Visible) Seen.Draw(); if (gap != null && gap.To - gap.From >= 60) Tell("Trang đã chạy lại", "Trang vừa bị ngắt " + Page.Long(gap.To - gap.From) + " từ " + Page.Unix(gap.From).ToString("HH:mm") + ". Lý do: " + gap.Why.ToLowerInvariant() + ".");
       bool good = s.Local && s.Net != false; if (good) { if (told == false) Tip("Trang đã chạy lại bình thường."); told = true; } else if (told == true && Math.Max(badLocal, badNet) >= 2) { told = false; Tip(s.Local ? "Khách không vào được trang từ Internet." : "Trang không trả lời.", true); }
       if (!s.Site) { distro = null; return; } bool calm = (DateTime.Now - woke).TotalSeconds > Grace;
       if (badLocal >= 3 && calm && (DateTime.Now - healed).TotalMinutes > 5) { healed = DateTime.Now; await Do("Trang không trả lời, đang tự bật lại...", "fixnhanh start", 300, null); }
@@ -85,7 +96,7 @@ class MainForm : Form {
     } finally { looking = false; if (!IsDisposed) next = DateTime.Now.AddSeconds(last != null && last.Local && last.Net != false ? Visible ? 20 : 60 : 8); }
   }
   /** WSL vừa bật thì Docker cần thời gian, chưa vội coi là hỏng. */ public static int Grace = 90;
-  const string Here = "cd \"$(sed -n 's/^cd \"\\(.*\\)\" ||.*/\\1/p' /usr/local/bin/fixnhanh | head -1)\" || return 1\n";
+  public const string Here = "cd \"$(sed -n 's/^cd \"\\(.*\\)\" ||.*/\\1/p' /usr/local/bin/fixnhanh | head -1)\" || return 1\n";
   void Set(Mood m, string head, string note) { board.Mood = m; board.Head = head; board.Note = note; }
   void Draw() {
     var s = last; board.S = s; bool found = !string.IsNullOrEmpty(distro);
@@ -94,11 +105,11 @@ class MainForm : Form {
     else if (!s.Site) Set(Mood.Bad, "Không đọc được tình trạng trang", s.Error); else if (!s.Local) Set(badLocal < 3 ? Mood.Wait : Mood.Bad, badLocal < 3 ? "Trang đang khởi động" : "Trang không trả lời", badLocal < 3 ? "Thường mất khoảng một phút sau khi bật máy." : "App sẽ tự bật lại. Nếu vẫn lỗi, bấm Nhật ký để xem.");
     else if (s.Net == false) Set(Mood.Warn, "Trang chạy, nhưng Internet chưa vào được", s.Url + " không trả lời. Kiểm tra mạng của máy."); else if (s.Net == null) Set(Mood.Good, "Trang đang chạy trên máy này", s.Url + " (chưa nối tên miền)"); else Set(Mood.Good, "Trang đang chạy, khách vào được", s.Url);
     bool live = s != null && s.Local; foreach (var b in new[] { open, admin }) b.Enabled = live; onoff.Text = mOnOff.Text = prefs.On || live ? "Tắt trang" : "Bật trang"; onoff.Enabled = mOnOff.Enabled = found && !busy; again.Enabled = update.Enabled = name.Enabled = back.Enabled = found && !busy && prefs.On; save.Enabled = found && !busy && live; logs.Enabled = found && s != null && s.Site; mOpen.Enabled = live; onoff.Invalidate(); bool hot = HasNew; update.Text = hot ? "Có bản " + fresh.Version : "Cập nhật"; update.BackColor = hot ? Ui.Brand : Skin.Tint; update.ForeColor = hot ? Color.White : Skin.Ink; update.Invalidate();
-    filling = true; daily.Enabled = found && !busy && s != null && s.Site; if (s != null && s.Site) daily.Checked = s.Auto; filling = false; board.Invalidate(); var t = App.Name + ": " + board.Head; tray.Text = t.Length > 63 ? t.Substring(0, 60) + "..." : t;
+    filling = true; daily.Text = "Tự sao lưu lúc " + prefs.At + " mỗi ngày, giữ " + prefs.Keep + " bản mới nhất"; daily.Enabled = found && !busy && s != null && s.Site; if (s != null && s.Site) daily.Checked = s.Auto; filling = false; if (Saves.Visible) Saves.States(); board.Invalidate(); var t = App.Name + ": " + board.Head; tray.Text = t.Length > 63 ? t.Substring(0, 60) + "..." : t;
   }
   /** Chạy một việc, khoá các nút trong lúc đó, dòng mới nhất hiện ở chân cửa sổ. done: câu báo khi xong. */
   async Task<bool> Do(string what, string script, int seconds, string done) {
-    if (busy) return false; busy = true; foot.ForeColor = Skin.Mute; foot.Text = what; Draw(); var r = await Wsl.Bash(distro, script, seconds, x => { var t = Clean(x); if (t != "" && IsHandleCreated) try { BeginInvoke((Action)(() => { if (busy) foot.Text = what + " " + t; })); } catch (InvalidOperationException) { } });
+    if (busy) return false; busy = true; if (done != null) history.Skip(); foot.ForeColor = Skin.Mute; foot.Text = what; Draw(); var r = await Wsl.Bash(distro, script, seconds, x => { var t = Clean(x); if (t != "" && IsHandleCreated) try { BeginInvoke((Action)(() => { if (busy) foot.Text = what + " " + t; })); } catch (InvalidOperationException) { } });
     if (IsDisposed) return false; busy = false; next = DateTime.MinValue; badLocal = badNet = 0; woke = DateTime.Now; foot.Text = r.Ok ? done ?? "" : ""; Draw();
     if (!r.Ok) { var l = r.Text.Split('\n').Select(Clean).Where(x => x != "").ToList(); var why = l.LastOrDefault(x => x.StartsWith("[LOI]")) ?? l.LastOrDefault() ?? "Mã lỗi " + r.Code; foot.ForeColor = Board.Of(Mood.Bad); foot.Text = why.Replace("[LOI] ", "Lỗi: "); if (done != null) Ui.Error(what.TrimEnd('.') + " không xong.\n\n" + string.Join("\n", l.Skip(Math.Max(0, l.Count - 8)))); } return r.Ok;
   }
@@ -111,9 +122,10 @@ class MainForm : Form {
   public async void Restart() { if (Ui.Ask("Khởi động lại trang? Khách bị ngắt khoảng một phút.")) await Do("Đang khởi động lại...", "fixnhanh restart", 400, "Đã khởi động lại."); }
   public async void Backup() {
     var dir = AskDir(this, Directory.Exists(prefs.Folder) ? prefs.Folder : App.Home); if (dir == null) return; var to = Wsl.PathOf(dir); if (to == null) { Ui.Error("Hãy chọn thư mục trên ổ của máy này, không chọn ổ mạng."); return; }
-    if (!Ui.Ask("Sao lưu vào " + dir + "?\n\nTrang tạm dừng trong lúc chép, nhiều dữ liệu thì lâu hơn.")) return; prefs.Folder = dir; prefs.Save(); if (await Do("Đang sao lưu...", "fixnhanh backup " + Wsl.Quote(to), 6 * 3600, "Đã sao lưu vào " + dir)) { prefs.Backup = DateTime.Now.Ticks; prefs.Save(); Tip("Đã sao lưu xong. File chứa mật khẩu và dữ liệu khách, hãy cất kỹ."); }
+    if (!Ui.Ask("Sao lưu vào " + dir + "?\n\nTrang tạm dừng trong lúc chép, nhiều dữ liệu thì lâu hơn.")) return; prefs.Folder = dir; prefs.Save(); if (await Do("Đang sao lưu...", "fixnhanh backup " + Wsl.Quote(to), 6 * 3600, "Đã sao lưu vào " + dir)) { prefs.Backup = DateTime.Now.Ticks; prefs.Save(); if (Saves.Visible) Saves.Load1(); Tip("Đã sao lưu xong. File chứa mật khẩu và dữ liệu khách, hãy cất kỹ."); }
   }
-  async void Daily(bool on) { bool ok = await Do(on ? "Đang bật lịch sao lưu..." : "Đang tắt lịch sao lưu...", on ? "fixnhanh auto on 03:00 7" : "fixnhanh auto off", 60, on ? "Mỗi ngày 3 giờ sáng trang dừng ít phút để sao lưu. Bản lưu nằm trong WSL." : "Đã tắt lịch sao lưu."); if (last != null) last.Auto = ok ? on : !on; Draw(); }
+  public void SetDaily(bool on) { if (last != null && !busy) Daily(on); }
+  async void Daily(bool on) { bool ok = await Do(on ? "Đang bật lịch sao lưu..." : "Đang tắt lịch sao lưu...", on ? "fixnhanh auto on " + prefs.At + " " + prefs.Keep : "fixnhanh auto off", 60, on ? "Mỗi ngày lúc " + prefs.At + " trang dừng ít phút để sao lưu. Bản lưu nằm trong WSL." : "Đã tắt lịch sao lưu."); if (last != null) last.Auto = ok ? on : !on; Draw(); }
   public async void UpdateSite() {
     var f = AskFile(this); if (f == null) return; var p = Wsl.PathOf(f); if (p == null) { Ui.Error("Hãy chép file cài vào ổ của máy này trước."); return; } if (!Genuine(f)) { Ui.Error("Đây không phải file cài FixNhanh S3. Hãy chọn fixnhanh-install.sh tải từ kho của bạn."); return; }
     if (!Ui.Ask("Cập nhật trang bằng file này?\n\n" + f + "\n\nTài khoản và dữ liệu giữ nguyên. Chỉ dùng file bạn tự tải từ kho của mình.")) return;
@@ -146,7 +158,7 @@ class MainForm : Form {
   public async void ShowUpdate() { if (busy || rebooting) return; if (fresh == null) await Check(); if (IsDisposed || busy) return; var c = AskUpdate(this, new UpdateForm(this)); if (c == "tai") UpdateAll(false); else if (c == "file") UpdateSite(); }
   public void SetKey(string k) { prefs.Key = k == "" ? "" : Config.Seal(k); prefs.Save(); fresh = null; }
   public async void UpdateAll(bool web) {
-    if (busy || rebooting || updating || Drives.Busy || Win.Busy || string.IsNullOrEmpty(distro)) return; updating = rebooting = busy = true; string bad = null, cur = null; bool self = false; foot.ForeColor = Skin.Mute; foot.Text = "Đang hỏi bản mới..."; Draw();
+    if (busy || rebooting || updating || Drives.Busy || Win.Busy || Saves.Busy || Saves.Copying || Tools.Busy || string.IsNullOrEmpty(distro)) return; updating = rebooting = busy = true; history.Skip(); string bad = null, cur = null; bool self = false; foot.ForeColor = Skin.Mute; foot.Text = "Đang hỏi bản mới..."; Draw();
     try {
       if (web) await Wsl.Bash(distro, Here + "docker compose exec -T app rm -f data/cap-nhat/yeu-cau", 40); while (checking) await Task.Delay(100); await Check(); if (IsDisposed) return; if (checkError != null) { bad = checkError; return; }
       bool site = NewSite, app = NewApp && Updates.CanReplace(); if (!site && !app) { if (NewApp) bad = "App đang chạy thử nên không tự thay được. Hãy cài app trước."; else foot.Text = "Đang ở bản mới nhất."; return; }
@@ -161,8 +173,11 @@ class MainForm : Form {
     }
   }
   async void Settle(string bad) { if (bad != null) await State("loi", bad); else await Wsl.Bash(distro, Here + "docker compose exec -T app rm -f data/cap-nhat/trang-thai.json", 40); }
-  public async void RestoreIt() {
-    var f = AskBackup(this); if (f == null) return; var p = Wsl.PathOf(f); if (p == null) { Ui.Error("Hãy chép bản sao lưu vào ổ của máy này trước."); return; } if (!Sure(this, f)) return;
+  public void RestoreIt() {
+    var f = AskBackup(this); if (f == null) return; var p = Wsl.PathOf(f); if (p == null) { Ui.Error("Hãy chép bản sao lưu vào ổ của máy này trước."); return; } RestoreFrom(p, f);
+  }
+  public async void RestoreFrom(string p, string show) {
+    if (busy || rebooting || !Sure(this, show)) return; Turn(0);
     if (await Do("Đang khôi phục...", "fixnhanh restore " + Wsl.Quote(p) + " --yes", 6 * 3600, "Đã khôi phục bản sao lưu.")) Tip("Đã khôi phục. Đăng nhập bằng mật khẩu của lúc sao lưu.");
   }
   /** Nối hoặc đổi tên miền cần đăng nhập Cloudflare, nên mở cửa sổ lệnh thật để người dùng trả lời. */
@@ -174,7 +189,7 @@ class MainForm : Form {
   public static Action<string, string> Console1 = (d, script) => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Wsl.Exe, "-d " + d + " -u root --exec bash " + script) { UseShellExecute = true }).Dispose();
   /** Tắt trang cho gọn, tắt WSL rồi bật lại tất cả. */
   async void RestartWsl() {
-    if (busy || rebooting) { Ui.Error("Đang làm dở việc khác. Mức mới sẽ có tác dụng ở lần WSL khởi động sau."); return; } Turn(0); rebooting = true; bool on = prefs.On && !string.IsNullOrEmpty(distro);
+    if (busy || rebooting || Saves.Busy || Saves.Copying) { Ui.Error("Đang làm dở việc khác. Mức mới sẽ có tác dụng ở lần WSL khởi động sau."); return; } Turn(0); rebooting = true; bool on = prefs.On && !string.IsNullOrEmpty(distro);
     try {
       if (on && !await Do("Đang tắt trang...", "fixnhanh stop", 200, "")) return; Wsl.Release(); foot.Text = "Đang khởi động lại WSL..."; bool ok = await Wsl.Shutdown(); if (IsDisposed) return; if (!ok) Ui.Error("Chưa tắt được WSL. Khởi động lại máy để áp dụng.");
       if (on) { Wsl.Hold(distro); await Do("Đang bật trang...", Boot1, 400, "Đã áp dụng mức bộ nhớ mới."); }
@@ -182,7 +197,7 @@ class MainForm : Form {
   }
   /** Chuyển cả Linux sang ổ khác. Hỏng giữa chừng thì bản cũ vẫn ở chỗ cũ và trang được bật lại. */
   public async void MoveStore(string dir) {
-    if (busy || rebooting || string.IsNullOrEmpty(distro)) { Ui.Error("Đang làm dở việc khác. Hãy chờ xong rồi thử lại."); return; } if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) { Ui.Error("Thư mục " + dir + " đã có file. Hãy đổi tên hoặc dọn thư mục đó trước."); return; }
+    if (busy || rebooting || Saves.Busy || Saves.Copying || string.IsNullOrEmpty(distro)) { Ui.Error("Đang làm dở việc khác. Hãy chờ xong rồi thử lại."); return; } if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) { Ui.Error("Thư mục " + dir + " đã có file. Hãy đổi tên hoặc dọn thư mục đó trước."); return; }
     Turn(0); rebooting = true; bool on = prefs.On, done = false; string why = ""; try {
       if (on && !await Do("Đang tắt trang...", "fixnhanh stop", 200, "")) return; Wsl.Release(); foot.ForeColor = Skin.Mute; foot.Text = "Đang chuyển kho sang " + dir + ". Kho lớn sẽ lâu, đừng tắt máy..."; Set(Mood.Wait, "Đang chuyển kho sang ổ khác", "Trang tạm dừng cho tới khi chép xong."); board.Invalidate(); Lock1(); Native.Awake(true);
       try { Directory.CreateDirectory(dir); var r = await Wsl.Move(distro, dir); if (IsDisposed) return; var now = Disks.Home(distro) ?? ""; done = r.Ok && string.Equals(now.TrimEnd('\\'), dir, StringComparison.OrdinalIgnoreCase); why = r.Text.Trim(); if (!done && Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); } catch (Exception e) { why = e.Message; }

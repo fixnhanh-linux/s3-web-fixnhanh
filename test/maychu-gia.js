@@ -35,6 +35,7 @@ export const disks = (over = {}) => { const d = (Id, Name, Bus, Size, Free, more
 /** GitHub giả: kho riêng tư cần mã; file nằm ở máy khác (localhost thay cho 127.0.0.1) và không được nhận mã. */
 export const KEY = `github_pat_${'A'.repeat(30)}`, hub = { files: {}, tag: 'may-chu-1.0', notes: '', leak: false, bad: false };
 const gh = http.createServer((q, r) => {
+  if (q.url.startsWith('/__')) { q.resume(); return q.on('end', () => r.end(q.url.startsWith('/__down') ? Buffer.alloc(3e6) : '')); }
   const port = gh.address().port, name = q.url.split('/').pop(), key = q.headers.authorization; if (q.url.startsWith('/tai/')) { hub.leak ||= Boolean(key); return r.end(hub.bad ? 'bị sửa' : hub.files[name]); }
   if (key !== `Bearer ${KEY}`) { r.writeHead(key ? 401 : 404); return r.end('{}'); } if (q.url.startsWith('/asset/')) { r.writeHead(302, { location: `http://localhost:${port}/tai/${name}` }); return r.end(); }
   r.end(JSON.stringify({ tag_name: hub.tag, body: hub.notes, assets: Object.entries(hub.files).map(([n, t]) => ({ name: n, url: `http://127.0.0.1:${port}/asset/${n}`, digest: `sha256:${createHash('sha256').update(t).digest('hex')}` })) }));
@@ -62,7 +63,20 @@ case "$*" in
   "compose up"*|"compose start"*|"compose restart"*) [ -e /hong ] && { echo 'khong bat duoc'; exit 1; }; touch /bat ;;
   "compose logs"*) echo "2026-12-26 nhật ký của \${!#}" ;;
   "compose exec -T app"*) shift 4; mkdir -p /web/data; cd /web && exec "$@" ;;
+  "stats"*) printf '%s\\n' 's3-fixnhanh-app-1|1.25%|80.5MiB / 7.6GiB|10MB / 20MB|1MB / 2MB' 's3-fixnhanh-minio-1|0.50%|210MiB / 7.6GiB|1GB / 2GB|3GB / 4GB' ;;
+  "image prune -f") echo 'Total reclaimed space: 1.2GB' ;;
+  "builder prune -f") printf 'Total:\\t0B\\n' ;;
   "volume inspect"*) d=/var/lib/docker/volumes/\${!#}/_data; mkdir -p $d; echo $d ;;
+esac`,
+    '/usr/local/bin/node': `#!/bin/bash
+shift; echo "$*" >>/tro-ly
+case "$1" in
+  khach) echo '{"ok":true,"users":[{"id":1,"email":"chu@test.local","name":"Chủ","role":"admin","status":"active","plan":"Free","used":0,"quota":5368709120,"files":0,"login":1766700000000},{"id":2,"email":"moi@test.local","name":"Người mới","role":"user","status":"pending","plan":"Free","used":0,"quota":5368709120,"files":0,"login":null},{"id":3,"email":"day@test.local","name":"Đầy","role":"user","status":"active","plan":"Plus","used":26843545600,"quota":26843545600,"files":1234,"login":1766700000000}],"total":3,"bytes":26843545600,"files":1234,"pending":1,"requests":0,"reports":2}' ;;
+  trangthai) echo '{"ok":true,"email":"moi@test.local"}' ;;
+  matkhau) cat >/mat-khau; echo '{"ok":true,"email":"chu@test.local"}' ;;
+  bao) cat >>/bao; echo '{"ok":true}' ;;
+  qr) printf '{"ok":true,"size":21,"bits":"%s"}\\n' "$(printf '1%.0s' $(seq 441))" ;;
+  kham) echo '{"ok":true,"db":true,"now":1,"mail":false,"admins":1,"no2fa":1}' ;;
 esac`,
     '/opt/fixnhanh-s3/server/version.json': '{ "version": "1.0" }\n',
     '/usr/local/bin/curl': `#!/bin/bash\n[ -e /bat ] && echo '{"ok":true}' || exit 7`,

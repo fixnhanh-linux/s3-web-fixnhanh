@@ -36,7 +36,7 @@ const SHARED = ['Common', 'Config', 'Api', 'Setup'];
 const APPS = {
   chup: { exe: 'FixNhanhChup.exe', main: 'Tests', tests: 'Tests.cs', src: ['Native', 'Shot', 'Backup', 'BackupForm', 'Overlay', 'Editor', 'Dialogs', 'Tray'] },
   kho: { exe: 'FixNhanhKho.exe', main: 'KhoTests', tests: 'kho/KhoTests.cs', src: ['kho/Kho', 'kho/Look', 'kho/Login', 'kho/Store', 'kho/Jobs', 'kho/DragOut', 'kho/KhoForm', 'kho/Menu', 'kho/Forms', 'kho/Vault', 'kho/Dav', 'kho/Drive', 'kho/More', 'kho/Remote', 'kho/Plus', 'kho/S3', 'kho/Tabs'] },
-  maychu: { exe: '../dist/FixNhanhMayChu.exe', main: 'MayChuTests', tests: 'maychu/MayChuTests.cs', src: ['kho/Look', 'maychu/MayChu', 'maychu/Wsl', 'maychu/Tune', 'maychu/TunePage', 'maychu/Disks', 'maychu/DiskPage', 'maychu/Updates', 'maychu/MainForm'] },
+  maychu: { exe: '../dist/FixNhanhMayChu.exe', main: 'MayChuTests', tests: 'maychu/MayChuTests.cs', src: ['kho/Look', 'maychu/MayChu', 'maychu/Wsl', 'maychu/Tune', 'maychu/TunePage', 'maychu/Disks', 'maychu/DiskPage', 'maychu/Updates', 'maychu/Page', 'maychu/Watch', 'maychu/SavePage', 'maychu/PeoplePage', 'maychu/ToolPage', 'maychu/MainForm'] },
 };
 const csc = path.join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
 for (const d of [out, path.join(root, 'dist')]) fs.mkdirSync(d, { recursive: true });

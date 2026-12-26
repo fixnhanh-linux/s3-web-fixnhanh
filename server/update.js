@@ -46,4 +46,13 @@ r.post('/admin/update', (req, res) => {
   log(req, req.user.id, 'admin.update', n.version);
   res.json({ ok: true, version: n.version });
 });
+/** Ổ đĩa và RAID của máy Windows, do app Máy Chủ ghi mỗi 30 phút. Web nằm trong Linux nên không tự thấy được ổ thật, và không đổi được gì. */
+r.get('/admin/disks', requireAdmin, (_req, res) => {
+  const o = read('o-dia.json'), list = (v) => (Array.isArray(v) ? v : []).filter((x) => x && typeof x === 'object').slice(0, 64), s = (v) => String(v ?? '').slice(0, 120), n = (v) => Number(v) || 0, l = (v) => (Array.isArray(v) ? v : []).map((x) => s(x).slice(0, 1));
+  if (!o) return res.json({ online: alive(), data: null });
+  res.json({ online: alive(), data: { at: fs.statSync(at('o-dia.json')).mtimeMs, home: s(o.home), used: n(o.used),
+    disks: list(o.disks).map((d) => ({ name: s(d.name), type: s(d.type), size: n(d.size), letters: l(d.letters), state: s(d.state), bad: !!d.bad, use: s(d.use), store: !!d.store })),
+    raids: list(o.raids).map((d) => ({ name: s(d.name), level: s(d.level), size: n(d.size), letters: l(d.letters), count: n(d.count), bad: !!d.bad, busy: !!d.busy })),
+    vols: list(o.vols).map((d) => ({ letter: s(d.letter).slice(0, 1), label: s(d.label), size: n(d.size), left: n(d.left), store: !!d.store })) } });
+});
 export default r;

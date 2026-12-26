@@ -227,6 +227,19 @@ export const adminPages = {
       l.length ? logRows(l) : empty('Không có dòng nào', 'Thử đổi từ khoá hoặc bộ lọc.', null, 'list'), el('div', { cls: 'row' }, params.get('before') && btn('Về mới nhất', () => setQuery(params, { before: '' })), l.length === 100 && btn('Cũ hơn', () => setQuery(params, { before: String(l.at(-1).id) }))),
       el('p', { cls: 'mute small' }, 'Nhật ký tự xoá sau 90 ngày.')];
   },
+  async disks() {
+    const gb = (n) => (n >= 1e12 ? `${num(+(n / 1e12).toFixed(2))} TB` : `${num(Math.round(n / 1e9))} GB`); // như số ghi trên nhãn ổ
+    const { online, data: d } = await api('GET', '/admin/disks'), drives = (l) => l.map((x) => `${x}:`).join(' '), title = head('Ổ đĩa, RAID', el('span', { cls: `tag ${online ? 'on' : ''}` }, online ? 'App Máy Chủ đang chạy' : 'App Máy Chủ chưa chạy'));
+    if (!d) return [title, empty('Chưa có thông tin ổ đĩa', 'Mở app FixNhanh Máy Chủ bản 1.4 trở lên trên máy chủ. Khoảng một phút sau ổ đĩa sẽ hiện ở đây.', null, 'disk')];
+    const bad = [...d.disks.filter((x) => x.bad).map((x) => `Ổ ${x.name}: ${x.state.toLowerCase()}. Hãy sao lưu ngay và chuẩn bị thay ổ.`), ...d.raids.filter((x) => x.bad && !x.busy).map((x) => `RAID ${x.name} thiếu hoặc hỏng ổ. Hãy sao lưu ngay và thay ổ hỏng.`)], home = d.vols.find((v) => v.store), free = d.disks.filter((x) => x.use.startsWith('Trống')).length;
+    if (home?.size && home.left / home.size < 0.05) bad.push(`Ổ ${home.letter}: chứa kho S3 sắp đầy.`);
+    const state = (x, t) => el('td', {}, el('span', { cls: `tag ${x.bad ? 'bad' : 'on'}` }, t));
+    return [title, bad.map((x) => el('p', { cls: 'note err' }, x)), !online && el('p', { cls: 'note' }, `Số liệu lúc ${date(d.at)}. Mở app Máy Chủ để cập nhật.`),
+      home && el('div', { cls: 'panel stack' }, el('div', { cls: 'row between' }, el('h2', {}, `Kho S3 nằm ở ổ ${home.letter}:${home.label ? ` (${home.label})` : ''}`), el('span', { cls: 'mute' }, `Còn trống ${gb(home.left)} trong ${gb(home.size)}`)), meter(home.size - home.left, home.size), el('p', { cls: 'mute small' }, `Kho đang chiếm ${gb(d.used)}.`)),
+      el('h2', {}, 'Ổ trong máy'), table(['Ổ', 'Loại', 'Dung lượng', 'Ký tự', 'Tình trạng', 'Đang dùng cho'], d.disks.map((x) => tr(lead('disk', el('b', {}, x.name)), x.type, gb(x.size), drives(x.letters) || '–', state(x, x.state), x.store ? `${x.use}, chứa kho S3` : x.use))),
+      el('h2', {}, 'RAID của Windows'), d.raids.length ? table(['Tên', 'Kiểu', 'Dùng được', 'Ký tự', 'Tình trạng'], d.raids.map((x) => tr(lead('server', el('b', {}, x.name)), x.level, gb(x.size), drives(x.letters) || '–', state({ bad: x.bad && !x.busy }, x.busy ? 'Đang dựng lại' : x.bad ? 'Thiếu hoặc hỏng ổ' : `Tốt, ${x.count} ổ`)))) : el('p', { cls: 'mute' }, 'Chưa có RAID nào.'),
+      el('div', { cls: 'panel stack' }, el('h2', {}, 'Tạo RAID, chuyển kho sang ổ khác'), el('p', {}, free >= 2 ? `Máy đang có ${free} ổ trống, tạo RAID được.` : `Muốn tạo RAID cần từ 2 ổ trống, máy đang có ${free}.`), el('p', { cls: 'mute' }, 'Việc này làm trên máy chủ: mở app FixNhanh Máy Chủ, mục Ổ đĩa, RAID. Windows phải hỏi quyền quản trị ngay tại máy, nên web chỉ xem được.'))];
+  },
   async system() {
     const [s, up] = await Promise.all([api('GET', '/admin/system'), api('GET', '/admin/update').catch(() => null)]);
     const m = s.minio;

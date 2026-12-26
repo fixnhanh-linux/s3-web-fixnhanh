@@ -9,7 +9,7 @@ using System.Windows.Forms;
 namespace FixNhanh {
 /** Thẻ Ổ đĩa: sức khoẻ ổ, RAID và chỗ đang chứa kho S3. */
 class DiskPage : Panel {
-  readonly Label where, foot; readonly ListView disks, raids; readonly Pill move, make; readonly Func<string> distro; readonly Action<string> moveTo; readonly Action<string> alarm; bool loading, busy; DiskMap map; string told = ""; DateTime checkedAt = DateTime.MinValue;
+  readonly Label where, foot; readonly ListView disks, raids; readonly Pill move, make; readonly Func<string> distro; readonly Action<string> moveTo; readonly Action<string> alarm; public Action<DiskMap, string, Vol, long> Seen; bool loading, busy; DiskMap map; string told = ""; DateTime checkedAt = DateTime.MinValue;
   public string Foot { get { return foot.Text; } } public string Where { get { return where.Text; } } public bool Busy { get { return busy; } } public DiskMap Map { get { return map; } }
   public static Func<Form, DiskMap, RaidForm> Ask = (o, m) => { var f = new RaidForm(m); if (f.ShowDialog(o) == DialogResult.OK) return f; f.Dispose(); return null; }; public static Func<Form, List<Vol>, string, string> Pick = (o, l, note) => { using (var f = new MoveForm(l, note)) return f.ShowDialog(o) == DialogResult.OK ? f.Letter : null; };
   public DiskPage(int w, int h, Func<string> distro, Action<string> moveTo, Action<string> alarm) {
@@ -23,8 +23,8 @@ class DiskPage : Panel {
     foot = new Label { AutoSize = false, AutoEllipsis = true, UseMnemonic = false, ForeColor = Skin.Mute, Bounds = new Rectangle(0, y, w, px(22)) }; Controls.Add(foot); VisibleChanged += (s, e) => { if (Visible) Load1(); }; move.Enabled = make.Enabled = false;
   }
   void Say(string t, bool bad = false) { foot.ForeColor = bad ? Board.Of(Mood.Bad) : Skin.Mute; foot.Text = t; }
-  static string State(string h) { return h == "Healthy" ? "Tốt" : h == "Warning" ? "Cảnh báo" : h == "Unhealthy" ? "Sắp hỏng" : h == "" ? "?" : "Không rõ"; }
-  static string Use(PDisk d) { return d.Raid != "" ? "RAID " + d.Raid : d.Free ? "Trống, tạo RAID được" : d.Bus == "RAID" ? "RAID phần cứng" : d.Letters.Contains(Environment.SystemDirectory.Substring(0, 1)) ? "Windows" : d.Letters.Count > 0 ? "Có dữ liệu" : "Đã chia phân vùng"; }
+  public static string State(string h) { return h == "Healthy" ? "Tốt" : h == "Warning" ? "Cảnh báo" : h == "Unhealthy" ? "Sắp hỏng" : h == "" ? "?" : "Không rõ"; }
+  public static string Use(PDisk d) { return d.Raid != "" ? "RAID " + d.Raid : d.Free ? "Trống, tạo RAID được" : d.Bus == "RAID" ? "RAID phần cứng" : d.Letters.Contains(Environment.SystemDirectory.Substring(0, 1)) ? "Windows" : d.Letters.Count > 0 ? "Có dữ liệu" : "Đã chia phân vùng"; }
   /** Xem lại danh sách. Chạy ngầm mỗi 30 phút để báo khi ổ yếu hoặc RAID mất ổ. */
   public void Watch() { if (!loading && !busy && (DateTime.Now - checkedAt).TotalMinutes >= 30) Load1(); }
   public async void Load1() {
@@ -34,7 +34,7 @@ class DiskPage : Panel {
       foreach (var r in m.Raids) raids.Items.Add(new ListViewItem(new[] { r.Name, Disks.LevelName(r.Level), Disks.Size(r.Size), string.Join(" ", r.Letters.Select(x => x + ":")), !r.Bad ? "Tốt, " + r.Uids.Count + " ổ" : r.Op.Contains("InService") || r.Op.Contains("In Service") ? "Đang dựng lại" : "Thiếu hoặc hỏng ổ" }) { ForeColor = r.Bad ? Board.Of(Mood.Bad) : Skin.Ink }); if (m.Raids.Count == 0) raids.Items.Add(new ListViewItem("Chưa có") { ForeColor = Skin.Pale }); disks.EndUpdate(); raids.EndUpdate();
       var id = distro(); var home = string.IsNullOrEmpty(id) ? null : Disks.Home(id); var v = home == null ? null : m.Vols.FirstOrDefault(x => home.StartsWith(x.Letter + ":", StringComparison.OrdinalIgnoreCase)); long size = home == null ? 0 : Disks.HomeSize(home); where.Text = home == null ? "Chưa thấy trang S3 trên máy này." : "Ổ " + home.Substring(0, 2) + (v == null ? "" : (v.Label == "" ? "" : " (" + v.Label + ")") + ", còn trống " + Disks.Size(v.Left)) + ". Kho đang chiếm " + Disks.Size(size) + ".\n" + home;
       move.Enabled = home != null && !busy; make.Enabled = !busy; int blank = m.Disks.Count(d => d.Free); Say(m.Error ?? (blank < 2 ? "Muốn tạo RAID cần từ 2 ổ trống. Máy này có " + blank + " ổ trống." : "Có " + blank + " ổ trống, tạo RAID được."), m.Error != null);
-      var bad = m.Disks.Where(d => d.Bad).Select(d => "Ổ " + d.Name + ": " + State(d.Health).ToLowerInvariant() + ".").Concat(m.Raids.Where(r => r.Bad).Select(r => "RAID " + r.Name + " thiếu hoặc hỏng ổ.")).ToList(); if (v != null && v.Size > 0 && v.Left < v.Size / 20) bad.Add("Ổ " + v.Letter + ": chứa kho S3 sắp đầy."); var now = string.Join(" ", bad); if (now != "" && now != told) alarm(now + " Hãy sao lưu ngay và mở thẻ Ổ đĩa."); told = now;
+      var bad = m.Disks.Where(d => d.Bad).Select(d => "Ổ " + d.Name + ": " + State(d.Health).ToLowerInvariant() + ".").Concat(m.Raids.Where(r => r.Bad).Select(r => "RAID " + r.Name + " thiếu hoặc hỏng ổ.")).ToList(); if (v != null && v.Size > 0 && v.Left < v.Size / 20) bad.Add("Ổ " + v.Letter + ": chứa kho S3 sắp đầy."); var now = string.Join(" ", bad); if (now != "" && now != told) alarm(now + " Hãy sao lưu ngay và mở thẻ Ổ đĩa."); told = now; if (Seen != null && m.Error == null) Seen(m, home, v, size);
     } finally { loading = false; }
   }
   public async void MakeIt() {

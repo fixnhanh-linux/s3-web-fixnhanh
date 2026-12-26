@@ -9,7 +9,7 @@ import { fail } from './util.js';
 /* Báo cho quản trị viên: vào chuông trên web, và ra điện thoại qua Telegram hoặc ntfy.
    Mã bot nằm trong bảng settings (tg_*), không bao giờ trả về trình duyệt. */
 export const EVENTS = { signup: 'Khách mới đăng ký', request: 'Khách xin nâng gói', report: 'Báo cáo vi phạm', virus: 'Chặn file có virus',
-  disk: 'Ổ đĩa sắp đầy', backup: 'Sao lưu tự động bị lỗi', login: 'Quản trị viên đăng nhập từ địa chỉ mới', update: 'Có bản cập nhật mới' };
+  disk: 'Ổ đĩa sắp đầy', backup: 'Sao lưu tự động bị lỗi', login: 'Quản trị viên đăng nhập từ địa chỉ mới', update: 'Có bản cập nhật mới', server: 'Cảnh báo từ máy chủ' };
 export const offEvents = () => (settings().push_off || '').split(',').filter(Boolean);
 /** Tin đi qua máy chủ của bên khác nên che bớt email khách. */
 export const maskEmail = (e) => e.replace(/^(.{1,2})[^@]*/, '$1***');
@@ -79,13 +79,16 @@ export async function checkDisk(read = iam.info) {
   if (level > old || pct < old - 3) setSetting('disk_level', level);
 }
 
+/** Báo ngay và chờ gửi xong, cho các lệnh chạy một lần rồi thoát. Trả về false nếu có kênh không gửi được. */
+export async function sendAll(kind, title, body, link) {
+  for (const a of db.all("SELECT id FROM users WHERE role='admin' AND status='active'")) notify(a.id, title, body, link);
+  if (offEvents().includes(kind)) return true;
+  return (await Promise.allSettled(channels().map((c) => deliver(c, `${title}\n${body}`)))).every((r) => r.status === 'fulfilled');
+}
+
 /* Lệnh `fixnhanh auto-run` trên máy chủ gọi file này khi sao lưu lỗi: node server/alert.js backup "lý do" */
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [, , kind, why = ''] = process.argv;
   if (kind !== 'backup') process.exit(2);
-  const title = 'Sao lưu tự động bị lỗi', body = why.slice(0, 300) || 'Xem: journalctl -u fixnhanh-backup';
-  for (const a of db.all("SELECT id FROM users WHERE role='admin' AND status='active'")) notify(a.id, title, body, '/admin/system');
-  let bad = false;
-  if (!offEvents().includes('backup')) for (const r of await Promise.allSettled(channels().map((c) => deliver(c, `${title}\n${body}`)))) bad ||= r.status === 'rejected';
-  process.exit(bad ? 1 : 0);
+  process.exit(await sendAll('backup', 'Sao lưu tự động bị lỗi', why.slice(0, 300) || 'Xem: journalctl -u fixnhanh-backup', '/admin/system') ? 0 : 1);
 }
