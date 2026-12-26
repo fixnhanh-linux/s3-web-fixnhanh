@@ -35,13 +35,13 @@ const logoutBtn = () => btn([icon('logout'), 'Đăng xuất'], async () => { awa
 
 /* ================= Khung trang ================= */
 export const ICON = { '/': 'home', '/buckets': 'bucket', '/keys': 'key', '/shares': 'share', '/gui': 'up', '/chup': 'camera', '/admin/drops': 'up', '/boxes': 'inbox', '/anh-iphone': 'camera', '/insights': 'chart', '/connect': 'plug', '/plans': 'plan', '/account': 'user',
-  '/admin': 'home', '/admin/users': 'users', '/admin/buckets': 'bucket', '/admin/plans': 'plan', '/admin/reports': 'flag', '/admin/broadcast': 'send', '/admin/push': 'phone', '/admin/logs': 'list', '/admin/system': 'server', '/admin/settings': 'gear' };
+  '/admin': 'home', '/admin/users': 'users', '/admin/buckets': 'bucket', '/admin/plans': 'plan', '/admin/reports': 'flag', '/admin/broadcast': 'send', '/admin/push': 'phone', '/admin/logs': 'list', '/admin/system': 'server', '/admin/settings': 'gear', '/admin/account': 'user' };
 const NAV = [['/', 'Tổng quan'], ['/buckets', 'Bucket'], ['/keys', 'Access key'], ['/gui', 'Gửi file'], ['/chup', 'App Windows'], ['/shares', 'Chia sẻ'], ['/boxes', 'Nhận file'], ['/anh-iphone', 'Sao lưu ảnh iPhone'], ['/insights', 'Phân tích'], ['/connect', 'Kết nối'], ['/plans', 'Gói'], ['/account', 'Tài khoản']];
-const ADMIN = [['/admin', 'Tổng quan'], ['/admin/users', 'Khách hàng', ['user'], 'signups'], ['/admin/buckets', 'Lưu trữ', ['bucket', 'keys', 'shares', 'boxes']], ['/admin/drops', 'Gửi file'], ['/admin/plans', 'Gói', ['requests'], 'requests'], ['/admin/reports', 'Vi phạm', [], 'reports'], ['/admin/broadcast', 'Thông báo'], ['/admin/logs', 'Nhật ký'], ['/admin/system', 'Máy chủ'], ['/admin/push', 'Báo về điện thoại'], ['/admin/settings', 'Cài đặt']];
-export const PAGES = () => [...NAV, ['/activity', 'Hoạt động'], ...(state.me.user.role === 'admin' ? [...ADMIN.map(([h, t]) => [h, `Quản trị: ${t}`]), ['/admin/keys', 'Quản trị: Access key'], ['/admin/shares', 'Quản trị: Liên kết'], ['/admin/boxes', 'Quản trị: Hộp nhận file'], ['/admin/requests', 'Quản trị: Yêu cầu nâng gói']] : [])];
+const ADMIN = [['/admin', 'Tổng quan'], ['/admin/account', 'Tài khoản'], ['/admin/users', 'Khách hàng', ['user'], 'signups'], ['/admin/buckets', 'Lưu trữ', ['bucket', 'keys', 'shares', 'boxes']], ['/admin/drops', 'Gửi file'], ['/admin/plans', 'Gói', ['requests'], 'requests'], ['/admin/reports', 'Vi phạm', [], 'reports'], ['/admin/broadcast', 'Thông báo'], ['/admin/logs', 'Nhật ký'], ['/admin/system', 'Máy chủ'], ['/admin/push', 'Báo về điện thoại'], ['/admin/settings', 'Cài đặt']];
+export const PAGES = () => [...NAV, ['/activity', 'Hoạt động'], ...(state.me.user.role === 'admin' ? [...ADMIN.filter(([h]) => h !== '/admin/account').map(([h, t]) => [h, `Quản trị: ${t}`]), ['/admin/keys', 'Quản trị: Access key'], ['/admin/shares', 'Quản trị: Liên kết'], ['/admin/boxes', 'Quản trị: Hộp nhận file'], ['/admin/requests', 'Quản trị: Yêu cầu nâng gói']] : [])];
 /* Menu dọc trên máy tính, chia theo việc. */
 const GROUPS = { user: [['', ['/']], ['Lưu trữ', ['/buckets', '/keys', '/anh-iphone', '/connect', '/insights']], ['Chia sẻ', ['/gui', '/shares', '/boxes', '/chup']], ['Của bạn', ['/plans', '/account']]],
-  admin: [['', ['/admin']], ['Khách hàng', ['/admin/users', '/admin/plans', '/admin/reports', '/admin/broadcast']], ['Dữ liệu', ['/admin/buckets', '/admin/drops']], ['Hệ thống', ['/admin/logs', '/admin/system', '/admin/push', '/admin/settings']]] };
+  admin: [['', ['/admin', '/admin/account']], ['Khách hàng', ['/admin/users', '/admin/plans', '/admin/reports', '/admin/broadcast']], ['Dữ liệu', ['/admin/buckets', '/admin/drops']], ['Hệ thống', ['/admin/logs', '/admin/system', '/admin/push', '/admin/settings']]] };
 /* Thanh dưới của điện thoại: 4 mục hay dùng, còn lại nằm trong Menu. */
 const DOCK = { user: ['/', '/buckets', '/shares', '/keys'], admin: ['/admin', '/admin/users', '/admin/buckets', '/admin/plans'] };
 let quotaBox, bell;
@@ -300,15 +300,15 @@ const pages = {
     const device = (ua) => `${/Edg/.test(ua) ? 'Edge' : /Firefox/.test(ua) ? 'Firefox' : /Chrome/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'Trình duyệt khác'} trên ${/Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'thiết bị lạ'}`;
     const on2fa = async () => {
       const s = await api('POST', '/me/2fa/setup');
-      formDialog('Bật xác thực 2 bước', [el('p', {}, 'Quét mã bằng Google Authenticator, Aegis hoặc ứng dụng tương tự.'), el('img', { src: s.qr, alt: 'Mã QR', width: 220, style: 'border-radius:8px' }), secret('Hoặc nhập mã này', s.secret), field('Mã 6 số', 'code', { required: true, inputmode: 'numeric', maxlength: 7, autocomplete: 'one-time-code' })], 'Bật', async (v) => { await api('POST', '/me/2fa/enable', v); await refreshMe(); toast('Đã bật xác thực 2 bước'); go('/account'); });
+      formDialog('Bật xác thực 2 bước', [el('p', {}, 'Quét mã bằng Google Authenticator, Aegis hoặc ứng dụng tương tự.'), el('img', { src: s.qr, alt: 'Mã QR', width: 220, style: 'border-radius:8px' }), secret('Hoặc nhập mã này', s.secret), field('Mã 6 số', 'code', { required: true, inputmode: 'numeric', maxlength: 7, autocomplete: 'one-time-code' })], 'Bật', async (v) => { await api('POST', '/me/2fa/enable', v); await refreshMe(); toast('Đã bật xác thực 2 bước'); go(location.pathname); });
     };
     const box = (t, ...k) => el('div', { cls: 'panel stack' }, el('h2', {}, t), ...k);
     const gone = box('Xoá tài khoản', el('p', { cls: 'mute' }, 'Mọi bucket, file và key sẽ mất vĩnh viễn.'), el('div', {}, btn('Xoá tài khoản', () => formDialog('Xoá tài khoản?', [el('p', {}, 'Không thể hoàn tác. Hãy tải về những file cần giữ trước.'), pw('Mật khẩu hiện tại', 'password', 'current-password')], 'Xoá vĩnh viễn', async (v) => { await api('POST', '/me/delete', v); location.href = '/'; }, 'bad'), 'bad')));
     return [el('div', { cls: 'row between' }, el('h1', {}, 'Tài khoản'), el('div', { cls: 'row' }, installBtn('sm'), themeBtn(), logoutBtn())), el('div', { cls: 'feat', style: 'gap:20px' },
       box('Hồ sơ', form([field('Tên', 'name', { required: true, value: user.name }), field('Email', 'email', { value: user.email, disabled: true })], 'Lưu', async (v) => { await api('PATCH', '/me', v); await refreshMe(); toast('Đã lưu'); })),
       box('Đổi mật khẩu', form([pw('Mật khẩu hiện tại', 'password', 'current-password'), pw('Mật khẩu mới', 'newPassword', 'new-password', 'Các thiết bị khác sẽ bị đăng xuất.')], 'Đổi mật khẩu', async (v, f) => { await api('POST', '/me/password', v); f.reset(); toast('Đã đổi mật khẩu'); }))),
-    el('div', { cls: 'halves' }, box('Xác thực 2 bước', el('p', { cls: 'mute' }, user.totp ? 'Đang bật. Mỗi lần đăng nhập cần thêm mã từ điện thoại.' : 'Thêm một lớp bảo vệ khi mật khẩu bị lộ.'), el('div', {}, user.totp ? btn('Tắt', () => formDialog('Tắt xác thực 2 bước', pw('Mật khẩu hiện tại', 'password', 'current-password'), 'Tắt', async (v) => { await api('POST', '/me/2fa/disable', v); await refreshMe(); go('/account'); })) : btn('Bật xác thực 2 bước', on2fa))), user.role !== 'admin' && gone),
-    el('h2', {}, 'Thiết bị đang đăng nhập'), table(['Thiết bị', 'IP', 'Đăng nhập lúc', '>'], ss.map((s) => tr(lead(/Android|iPhone|iPad/.test(s.ua) ? 'phone' : 'server', device(s.ua)), s.ip, date(s.created_at), el('td', { cls: 'r' }, s.current ? el('span', { cls: 'tag on' }, 'Thiết bị này') : btn('Đăng xuất', async () => { await api('DELETE', `/me/sessions/${s.id}`); go('/account'); }, 'sm')))))];
+    el('div', { cls: 'halves' }, box('Xác thực 2 bước', el('p', { cls: 'mute' }, user.totp ? 'Đang bật. Mỗi lần đăng nhập cần thêm mã từ điện thoại.' : 'Thêm một lớp bảo vệ khi mật khẩu bị lộ.'), el('div', {}, user.totp ? btn('Tắt', () => formDialog('Tắt xác thực 2 bước', pw('Mật khẩu hiện tại', 'password', 'current-password'), 'Tắt', async (v) => { await api('POST', '/me/2fa/disable', v); await refreshMe(); go(location.pathname); })) : btn('Bật xác thực 2 bước', on2fa))), user.role !== 'admin' && gone),
+    el('h2', {}, 'Thiết bị đang đăng nhập'), table(['Thiết bị', 'IP', 'Đăng nhập lúc', '>'], ss.map((s) => tr(lead(/Android|iPhone|iPad/.test(s.ua) ? 'phone' : 'server', device(s.ua)), s.ip, date(s.created_at), el('td', { cls: 'r' }, s.current ? el('span', { cls: 'tag on' }, 'Thiết bị này') : btn('Đăng xuất', async () => { await api('DELETE', `/me/sessions/${s.id}`); go(location.pathname); }, 'sm')))))];
   },
 };
 
@@ -330,7 +330,7 @@ export async function render() {
   if (Object.hasOwn(pub, a)) return go(home(), true);
   let content;
   try {
-    const page = a === 'admin' ? state.me.user.role === 'admin' && Object.hasOwn(adminPages, b || 'overview') && adminPages[b || 'overview'] : Object.hasOwn(pages, a) && pages[a];
+    const page = a === 'admin' ? state.me.user.role === 'admin' && (b === 'account' ? pages.account : Object.hasOwn(adminPages, b || 'overview') && adminPages[b || 'overview']) : Object.hasOwn(pages, a) && pages[a];
     if (!page) throw new Error('Không có trang này.');
     content = await (a === 'admin' ? page(params, c) : page(b, params));
   } catch (e) {
