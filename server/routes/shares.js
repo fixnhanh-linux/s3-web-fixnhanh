@@ -8,6 +8,7 @@ import { s3, downloadUrl } from '../minio.js';
 import { prepareZip, sendZip, takeZip } from '../zip.js';
 import { alertAdmins } from '../alert.js';
 import { notify } from '../notify.js';
+import { access } from '../stores.js';
 import { fail, guard, hashPassword, int, limit, objectKey, randomToken, str } from '../util.js';
 
 const r = Router();
@@ -91,7 +92,11 @@ r.post('/public/shares/:token/download', limit('share', 120, 60000), async (req,
   if (s.max_downloads && s.downloads + 1 >= s.max_downloads) notify(s.user_id, 'Liên kết chia sẻ đã hết lượt tải', s.key, '/shares');
   res.json({ url: key.endsWith('/') ? `/api/public/zip/${prepareZip(null, s.bucket, [key])}` : await downloadUrl(s.bucket, key, { expires: 300 }) });
 });
-r.get('/public/zip/:id', limit('zip', 30, 60000), (req, res) => sendZip(res, takeZip(req.params.id, null)));
+r.get('/public/zip/:id', limit('zip', 30, 60000), async (req, res) => {
+  const z = takeZip(req.params.id, null);
+  if (z.user) { access(z.bucket, z.user); if (!db.get("SELECT 1 FROM users WHERE id=? AND status='active'", z.user)) fail(404, 'Liên kết tải đã hết hạn.'); }
+  await sendZip(res, z);
+});
 r.post('/public/shares/:token/report', limit('report', 5, 60 * 60000), (req, res) => {
   const s = open(req.params.token);
   db.run('INSERT INTO reports(token,target,owner_id,reason,contact,created_at) VALUES(?,?,?,?,?,?)', s.token, `${s.bucket}/${s.key}`, s.user_id,

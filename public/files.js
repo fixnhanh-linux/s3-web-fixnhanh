@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { lead, api, btn, check, confirmDialog, copy, date, dialog, el, empty, field, form, formDialog, guard, meter, num, options, right, save, secret, size, table, toast, tr } from './ui.js';
+import { lead, api, btn, check, confirmDialog, copy, date, dialog, el, empty, field, form, formDialog, guard, iosApp, meter, num, options, right, save, secret, size, table, toast, tr } from './ui.js';
 import { go, state, refreshMe } from './app.js';
 import { createBox } from './extras.js';
 
@@ -195,7 +195,7 @@ export async function bucketPage(name, params) {
 
   const act = async (msg, fn) => { await fn(); toast(msg); await load(); refreshMe(); };
   const download = async (key) => { save((await api('GET', `${B(name)}/url?key=${q(key)}`)).url); };
-  const zip = async (keys) => { save((await api('POST', `${B(name)}/zip`, { keys })).url); };
+  const zip = async (keys) => { save((await api('POST', `${B(name)}/zip`, { keys, loose: iosApp() })).url); };
   const remove = (keys) => confirmDialog(keys.length === 1 ? `Xoá ${base(keys[0])}?` : `Xoá ${keys.length} mục?`,
     bucket.versioning ? 'File được chuyển vào thùng rác của bucket và khôi phục được.' : 'Bucket này không lưu phiên bản nên không thể khôi phục.', 'Xoá',
     () => act('Đã xoá', () => api('POST', `${B(name)}/delete`, { keys })));

@@ -2,6 +2,7 @@ import { icon } from './icons.js';
 import { api, btn, check, confirmDialog, copy, date, dialog, el, empty, field, form, formDialog, lead, meter, num, options, right, save, secret, size, stat, table, toast, tr } from './ui.js';
 import { bucketPage, bucketsPage, createBucket, leaveFiles } from './files.js';
 import { adminPages } from './admin.js';
+import { checkNews } from './news.js';
 import { getTool, sendTool } from './drops.js';
 import { demoStore, desktopPage } from './chup.js';
 import { inApp, installBtn } from './install.js';
@@ -149,6 +150,7 @@ const home = () => (state.me.user.role === 'admin' ? '/admin' : '/');
 /** Vào đúng trang người dùng định mở trước khi bị hỏi đăng nhập, không có thì vào khu của mình. */
 const enter = async () => {
   await refreshMe();
+  setTimeout(news, 1200);
   const next = state.next;
   state.next = null;
   go(next && (state.me.user.role === 'admin' || !next.startsWith('/admin')) ? next : home(), true);
@@ -336,9 +338,13 @@ export async function render() {
   if (my === run) shell(content.flat(9).filter(Boolean));
 }
 
-setInterval(() => { if (state.me?.user && !document.hidden) refreshMe().catch(() => {}); }, 60000);
+const news = () => { if (!document.hidden) checkNews(Boolean(state.me?.user)); };
+setInterval(() => { if (state.me?.user && !document.hidden) refreshMe().catch(() => {}); news(); }, 60000);
+document.addEventListener('visibilitychange', news);
 try { await loadConfig(); await refreshMe(); await render(); }
 catch (e) { app.replaceChildren(el('div', { cls: 'center' }, el('div', { cls: 'card' }, el('p', {}, e.message), btn('Thử lại', () => location.reload(), 'main')))); }
 window.booted?.();
+news();
+if (document.documentElement.classList.contains('boot')) setTimeout(news, 2200); // sau màn hình logo
 addEventListener('offline', () => toast('Mất mạng. Hãy kiểm tra kết nối.', true));
 addEventListener('online', () => { toast('Đã có mạng'); refreshMe().catch(() => {}); });

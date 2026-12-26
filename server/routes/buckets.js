@@ -446,7 +446,7 @@ r.post('/buckets/:bucket/purge', async (req, res) => {
 });
 
 /* ---- Tải nhiều file dạng ZIP ---- */
-r.post('/buckets/:bucket/zip', (req, res) => { hit(`zip:${req.user.id}`, 60, 60000); res.json({ url: `/api/zip/${prepareZip(req.user.id, req.bucket.name, selection(req))}` }); });
+r.post('/buckets/:bucket/zip', (req, res) => { hit(`zip:${req.user.id}`, 60, 60000); const loose = req.body.loose === true; res.json({ url: `/api/${loose ? 'public/' : ''}zip/${prepareZip(req.user.id, req.bucket.name, selection(req), undefined, loose)}` }); });
 r.get('/zip/:id', async (req, res) => {
   const z = takeZip(req.params.id, req.user.id);
   access(z.bucket, req.user.id);

@@ -59,8 +59,9 @@ export async function copy(text) {
   }
 }
 /** Tải file. Trong app trên iPhone, mở thẳng file sẽ che mất app và không có nút quay lại, nên mở ở cửa sổ riêng có nút Xong. */
+export const iosApp = () => document.documentElement.classList.contains('app') && /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 0;
 export function save(url) {
-  if (!document.documentElement.classList.contains('app') || !/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) || !navigator.maxTouchPoints) { location.href = url; return; }
+  if (!iosApp()) { location.href = url; return; }
   dialog('File đã sẵn sàng', (close) => [el('p', {}, 'Bấm Mở file, rồi dùng nút Chia sẻ của iPhone để lưu vào Ảnh hoặc Tệp. Xem xong bấm Xong để về app.'), el('a', { cls: 'btn main', href: url, target: '_blank', rel: 'noopener', onclick: () => setTimeout(close, 300) }, 'Mở file')]);
 }
 const sendLink = (url) => navigator.share({ url }).catch((e) => { if (e.name !== 'AbortError') throw e; });

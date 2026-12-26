@@ -59,6 +59,13 @@ test('đổi tên, sao chép, di chuyển, ZIP, xoá thư mục', async () => {
   assert.deepEqual((await a.ok('GET', '/buckets/a-two/objects?q=.txt')).files.map((f) => f.key), ['x.txt', 'đ mới/e/y.txt']);
   assert.deepEqual((await a.ok('GET', '/buckets/a-three/objects?q=.txt')).files.map((f) => f.key), ['sao/đ mới/e/y.txt', 'sao/đ mới/x.txt']);
   const { url } = await a.ok('POST', '/buckets/a-three/zip', { keys: ['sao/'] });
+  // Liên kết thường phải có phiên đăng nhập; liên kết "loose" cho app trên iPhone thì không.
+  assert.equal((await fetch(S.url + url)).status, 401);
+  assert.equal((await fetch(S.url + url.replace('/api/zip/', '/api/public/zip/'))).status, 404);
+  const loose = await a.ok('POST', '/buckets/a-three/zip', { keys: ['sao/'], loose: true });
+  const apart = await fetch(S.url + loose.url);
+  assert.equal(apart.status, 200); assert.equal(apart.headers.get('content-type'), 'application/zip'); await apart.arrayBuffer();
+  assert.equal((await b('POST', '/buckets/a-three/zip', { keys: ['sao/'], loose: true })).status, 404);
   const z = await a('GET', url.replace('/api', ''));
   assert.equal(z.body.subarray(0, 2).toString(), 'PK');
   assert.ok(z.body.includes(Buffer.from('sao/đ mới/x.txt')));

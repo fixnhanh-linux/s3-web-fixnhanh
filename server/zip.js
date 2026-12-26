@@ -22,17 +22,18 @@ export async function expand(bucket, keys) {
 
 const zips = new Map();
 /** user = null: ai có mã ngẫu nhiên này đều tải được (dùng cho liên kết chia sẻ). */
-export function prepareZip(user, bucket, keys, name) {
+export function prepareZip(user, bucket, keys, name, loose) {
   const id = randomToken(16);
   // Mỗi danh sách có thể nặng tới 1 MB, nên mỗi người chỉ giữ 10 lượt gần nhất.
   if (user) { const old = [...zips].filter(([, z]) => z.user === user); if (old.length >= 10) zips.delete(old[0][0]); }
-  zips.set(id, { user, bucket, keys, name });
+  zips.set(id, { user, bucket, keys, name, loose });
   setTimeout(() => zips.delete(id), 5 * 60000).unref();
   return id;
 }
 export function takeZip(id, user) {
   const z = zips.get(id);
-  if (!z || z.user !== user) fail(404, 'Liên kết tải đã hết hạn.');
+  // loose: chính chủ xin liên kết mở được ở cửa sổ không có phiên đăng nhập, ví dụ app trên iPhone.
+  if (!z || (z.user !== user && !(user === null && z.loose))) fail(404, 'Liên kết tải đã hết hạn.');
   return z;
 }
 export async function sendZip(res, z) {
