@@ -246,3 +246,5 @@ blockquote{margin:0;padding:14px 18px;border-radius:4px 18px 18px 18px;backgroun
   .app .gate{display:block;min-height:100dvh;background:var(--bg)}.app .gate main{min-height:100dvh;display:grid;align-content:center;padding:calc(24px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom))}
   .app .gate main .brand{flex-direction:column;gap:14px;font-size:25px;justify-self:center;margin-bottom:6px;pointer-events:none}.app .gate main .mk{display:grid;place-items:center;width:88px;height:88px;border-radius:22px;background:var(--main);color:#fff}.app .gate main .mk svg{width:54px;height:50px}
   .app .gate main h1{text-align:center;font-size:22px}.app .gate main h1~p{text-align:center}}
+/* Chữ giờ và pin của iPhone luôn màu trắng, nên phía sau phải là màu đậm */
+.app body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);background:var(--main);z-index:6}.app.boot body::before{display:none}

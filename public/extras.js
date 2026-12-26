@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { api, btn, confirmDialog, copy, date, dialog, el, empty, field, form, formDialog, lead, meter, num, options, right, secret, size, stat, table, toast, tr } from './ui.js';
+import { api, btn, confirmDialog, copy, date, dialog, el, empty, field, form, formDialog, lead, meter, num, options, right, save, secret, size, stat, table, toast, tr } from './ui.js';
 import { go, state, refreshMe, ICON, PAGES } from './app.js';
 import { TIMES, enqueue } from './files.js';
 
@@ -109,7 +109,7 @@ export async function sendPage(token, card) {
 export async function folderPage(token, info, frame) {
   let password, path = '';
   const post = (p, body) => api('POST', `/public/shares/${token}/${p}`, { ...body, password });
-  const get = async (body) => { location.href = (await post('download', body)).url; };
+  const get = async (body) => { save((await post('download', body)).url); };
   const show = async (more) => {
     const d = await post('list', { path, next: more?.next });
     if (more) { d.files = [...more.files, ...d.files]; d.folders = [...more.folders, ...d.folders]; }

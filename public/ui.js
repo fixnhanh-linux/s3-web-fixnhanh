@@ -48,7 +48,20 @@ export function toast(msg, err) {
 }
 export async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('Đã sao chép'); }
-  catch { prompt('Sao chép nội dung này:', text); }
+  catch {
+    // Trang chưa có HTTPS thì trình duyệt không cho dùng clipboard, phải chọn chữ rồi chép kiểu cũ.
+    const host = [...document.querySelectorAll('dialog[open]')].at(-1) || document.body, was = document.activeElement;
+    const t = host.appendChild(el('textarea', { readonly: true, style: 'position:fixed;top:0;left:0;opacity:0;font-size:16px' }));
+    t.value = text; t.focus({ preventScroll: true }); t.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    t.remove(); was?.focus?.({ preventScroll: true });
+    if (ok) toast('Đã sao chép'); else prompt('Sao chép nội dung này:', text);
+  }
+}
+/** Tải file. Trong app trên iPhone, mở thẳng file sẽ che mất app và không có nút quay lại, nên mở ở cửa sổ riêng có nút Xong. */
+export function save(url) {
+  if (!document.documentElement.classList.contains('app') || !/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) || !navigator.maxTouchPoints) { location.href = url; return; }
+  dialog('File đã sẵn sàng', (close) => [el('p', {}, 'Bấm Mở file, rồi dùng nút Chia sẻ của iPhone để lưu vào Ảnh hoặc Tệp. Xem xong bấm Xong để về app.'), el('a', { cls: 'btn main', href: url, target: '_blank', rel: 'noopener', onclick: () => setTimeout(close, 300) }, 'Mở file')]);
 }
 const sendLink = (url) => navigator.share({ url }).catch((e) => { if (e.name !== 'AbortError') throw e; });
 export const secret = (label, value) => el('div', {}, el('b', {}, label), el('div', { cls: 'secret' }, el('code', {}, value), btn('Sao chép', () => copy(value), 'sm'),

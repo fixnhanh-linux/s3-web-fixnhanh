@@ -1,4 +1,4 @@
-import { btn, check, confirmDialog, copy, api, date, dialog, el, empty, field, form, meter, num, options, right, secret, size, stat, table, toast, tr } from './ui.js';
+import { btn, check, confirmDialog, copy, api, date, dialog, el, empty, field, form, meter, num, options, right, save, secret, size, stat, table, toast, tr } from './ui.js';
 import { icon } from './icons.js';
 import { enqueue } from './files.js';
 import { state } from './app.js';
@@ -93,7 +93,7 @@ export async function sendTool() {
 export async function getTool(token, frame, card, report) {
   const p = `/public/drops/${token}`;
   let password, d;
-  const get = async (body) => { location.href = (await api('POST', `${p}/download`, { ...body, password })).url; };
+  const get = async (body) => { save((await api('POST', `${p}/download`, { ...body, password })).url); };
   const ready = (f) => f.scan !== 'wait' && f.scan !== 'bad';
   const look2 = async () => (password ? api('POST', `${p}/open`, { password }) : api('GET', p));
   const at = location.pathname;

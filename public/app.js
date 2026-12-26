@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { api, btn, check, confirmDialog, copy, date, dialog, el, empty, field, form, formDialog, lead, meter, num, options, right, secret, size, stat, table, toast, tr } from './ui.js';
+import { api, btn, check, confirmDialog, copy, date, dialog, el, empty, field, form, formDialog, lead, meter, num, options, right, save, secret, size, stat, table, toast, tr } from './ui.js';
 import { bucketPage, bucketsPage, createBucket, leaveFiles } from './files.js';
 import { adminPages } from './admin.js';
 import { getTool, sendTool } from './drops.js';
@@ -199,7 +199,7 @@ const pub = {
       return;
     }
     card(i.needPassword ? ['lock', 'File có mật khẩu'] : ['file', i.name], el('p', { cls: 'mute' }, i.needPassword ? `${i.owner} đã đặt mật khẩu cho file này.` : `${size(i.size)}, chia sẻ bởi ${i.owner}${i.expiresAt ? `, hết hạn ${date(i.expiresAt)}` : ''}`),
-      form(i.needPassword ? pw('Mật khẩu', 'password', 'off') : [], [icon('save'), 'Tải xuống'], async (v) => { location.href = (await api('POST', `/public/shares/${token}/download`, v)).url; }),
+      form(i.needPassword ? pw('Mật khẩu', 'password', 'off') : [], [icon('save'), 'Tải xuống'], async (v) => { save((await api('POST', `/public/shares/${token}/download`, v)).url); }),
       el('div', {}, report(token)));
   },
 };

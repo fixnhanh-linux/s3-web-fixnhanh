@@ -1,5 +1,5 @@
 import { icon } from './icons.js';
-import { lead, api, btn, check, confirmDialog, copy, date, dialog, el, empty, field, form, formDialog, guard, meter, num, options, right, secret, size, table, toast, tr } from './ui.js';
+import { lead, api, btn, check, confirmDialog, copy, date, dialog, el, empty, field, form, formDialog, guard, meter, num, options, right, save, secret, size, table, toast, tr } from './ui.js';
 import { go, state, refreshMe } from './app.js';
 import { createBox } from './extras.js';
 
@@ -194,8 +194,8 @@ export async function bucketPage(name, params) {
   reload = () => load().catch((e) => toast(e.message, true));
 
   const act = async (msg, fn) => { await fn(); toast(msg); await load(); refreshMe(); };
-  const download = async (key) => { location.href = (await api('GET', `${B(name)}/url?key=${q(key)}`)).url; };
-  const zip = async (keys) => { location.href = (await api('POST', `${B(name)}/zip`, { keys })).url; };
+  const download = async (key) => { save((await api('GET', `${B(name)}/url?key=${q(key)}`)).url); };
+  const zip = async (keys) => { save((await api('POST', `${B(name)}/zip`, { keys })).url); };
   const remove = (keys) => confirmDialog(keys.length === 1 ? `Xoá ${base(keys[0])}?` : `Xoá ${keys.length} mục?`,
     bucket.versioning ? 'File được chuyển vào thùng rác của bucket và khôi phục được.' : 'Bucket này không lưu phiên bản nên không thể khôi phục.', 'Xoá',
     () => act('Đã xoá', () => api('POST', `${B(name)}/delete`, { keys })));
@@ -321,7 +321,7 @@ async function preview(bucket, f, files = []) {
     const keys = (e) => { if (!body.isConnected) return removeEventListener('keydown', keys); if (e.target.closest?.('input,textarea,video,audio')) return; if (e.key === 'ArrowRight') step(1).catch(() => {}); if (e.key === 'ArrowLeft') step(-1).catch(() => {}); };
     const body = el('div', { cls: 'stack' }, view, el('div', { cls: 'row between' }, el('p', { cls: 'mute small break' }, `${size(info.size)}, ${t || 'không rõ loại'}, sửa ${date(info.modified)}`), el('div', { cls: 'row' }, at > 0 && btn(icon('left'), () => step(-1), 'x', { 'aria-label': 'File trước', title: 'File trước' }), at >= 0 && at < files.length - 1 && btn(icon('right'), () => step(1), 'x', { 'aria-label': 'File sau', title: 'File sau' }))),
       info.url && secret('Đường dẫn công khai', info.url),
-      el('div', { cls: 'row' }, btn([icon('save'), 'Tải xuống'], async () => { location.href = (await api('GET', `${B(bucket)}/url?key=${q(f.key)}`)).url; }, 'main'), btn([icon('share'), 'Chia sẻ'], () => share(bucket, f.key)),
+      el('div', { cls: 'row' }, btn([icon('save'), 'Tải xuống'], async () => { save((await api('GET', `${B(bucket)}/url?key=${q(f.key)}`)).url); }, 'main'), btn([icon('share'), 'Chia sẻ'], () => share(bucket, f.key)),
         text !== null && btn([icon('edit'), 'Sửa'], () => { close(); editor(bucket, f.key, text, t); })));
     addEventListener('keydown', keys);
     return body;
@@ -355,7 +355,7 @@ async function versions(bucket, key, done) {
   const list = await api('GET', `${B(bucket)}/versions?key=${q(key)}`);
   dialog(`Phiên bản của ${base(key)}`, (close) => el('div', { cls: 'stack' }, table(['Thời gian', 'Dung lượng>', '>'], list.map((v) => tr(date(v.modified), right(size(v.size)),
     el('td', { cls: 'r' }, el('div', { cls: 'row', style: 'justify-content:flex-end' }, v.latest && el('span', { cls: 'tag on' }, 'Hiện tại'),
-      btn('Tải', async () => { location.href = (await api('GET', `${B(bucket)}/url?key=${q(key)}&version=${q(v.id)}`)).url; }, 'sm'),
+      btn('Tải', async () => { save((await api('GET', `${B(bucket)}/url?key=${q(key)}&version=${q(v.id)}`)).url); }, 'sm'),
       !v.latest && btn('Khôi phục', async () => { await api('POST', `${B(bucket)}/restore`, { key, version: v.id }); close(); toast('Đã khôi phục'); done(); }, 'sm'))))))));
 }
 async function trash(bucket, done) {
