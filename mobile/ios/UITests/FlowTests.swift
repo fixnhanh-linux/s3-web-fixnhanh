@@ -197,6 +197,32 @@ final class FlowTests: XCTestCase {
         snap("11-access-key")
         tab("Menu")
         snap("12-menu")
+
+        // Bật tự sao lưu ảnh, chờ gửi hết ảnh mẫu của iPhone giả lập.
+        tap(any("menu-Sao lưu ảnh"))
+        let on = app.switches["sao-luu-bat"]
+        see(on)
+        for _ in 0..<50 where !on.isEnabled { usleep(200_000) }
+        let pick = any("sao-luu-kho")
+        if !"\(pick.label) \(pick.value ?? "")".contains("thu-man-hinh") { pick.tap(); tap(app.buttons["thu-man-hinh"].firstMatch); sleep(1) }
+        on.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = board.buttons.matching(NSPredicate(format: "label IN %@", ["Allow Full Access", "Allow Access to All Photos", "Cho phép truy cập đầy đủ", "Cho phép toàn quyền truy cập"])).firstMatch
+        if allow.waitForExistence(timeout: 15) { snap("14-hoi-quyen"); allow.tap() }
+        see(app.staticTexts["Đã sao lưu hết"], 90)
+        snap("15-sao-luu")
+        let count = any("sao-luu-dem").label
+        XCTAssertNotEqual(count, "0 / 0")
+        tap(any("sao-luu-ngay"))
+        see(app.staticTexts["Đã sao lưu hết"], 30)
+        XCTAssertEqual(any("sao-luu-dem").label, count)
+        tab("Bucket")
+        app.navigationBars.buttons.firstMatch.tap()
+        tap(any("kho-thu-man-hinh"))
+        see(any("muc-Ảnh iPhone"))
+        snap("16-anh-tren-kho")
+        tab("Menu")
+        app.navigationBars.buttons.firstMatch.tap()
         for m in ["Nhận file", "Gói", "Thông báo", "Hoạt động", "Gửi & tải", "Đã tải"] {
             tap(any("menu-" + m))
             see(app.navigationBars[m])

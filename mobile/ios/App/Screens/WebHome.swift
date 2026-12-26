@@ -285,6 +285,7 @@ struct NewKey: View {
 struct MenuView: View {
     let web: WebDrive
     @EnvironmentObject var transfers: Transfers
+    @EnvironmentObject var store: Store
     init(web: WebDrive) { self.web = web }
 
     var body: some View {
@@ -292,6 +293,7 @@ struct MenuView: View {
             Section("File") {
                 item("Gửi & tải", "arrow.up.arrow.down") { TransfersView() }.badge(transfers.busy)
                 item("Đã tải", "tray.and.arrow.down.fill") { SavedView() }
+                if let a = store.current { item("Sao lưu ảnh", "photo.on.rectangle.angled") { PhotoBackupView(account: a, drive: web) } }
                 item("Nhận file", "tray.fill") { BoxesView(web: web) }
             }
             Section("Của bạn") {

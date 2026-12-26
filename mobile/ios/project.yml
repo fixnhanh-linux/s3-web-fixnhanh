@@ -4,8 +4,8 @@ options:
   deploymentTarget: { iOS: "15.0" }
 settings:
   SWIFT_VERSION: "5.0"
-  MARKETING_VERSION: "2.1"
-  CURRENT_PROJECT_VERSION: "3"
+  MARKETING_VERSION: "2.2"
+  CURRENT_PROJECT_VERSION: "4"
   SERVER_URL: ""
 targets:
   FixNhanhS3:
@@ -36,6 +36,9 @@ targets:
         NSLocalNetworkUsageDescription: Để mở kho lưu trữ đặt trong mạng nội bộ của bạn.
         NSCameraUsageDescription: Để chụp ảnh, quay video rồi gửi lên kho.
         NSMicrophoneUsageDescription: Để quay video có tiếng rồi gửi lên kho.
+        NSPhotoLibraryUsageDescription: Để tự sao lưu ảnh và video của bạn lên kho khi bạn bật tính năng này.
+        BGTaskSchedulerPermittedIdentifiers: [vn.fixnhanh.s3.sao-luu, vn.fixnhanh.s3.anh-moi]
+        UIBackgroundModes: [processing, fetch]
         NSPhotoLibraryAddUsageDescription: Để lưu ảnh và video tải từ kho vào Ảnh.
   FixNhanhS3Tests:
     type: bundle.unit-test

@@ -24,6 +24,7 @@ struct AccountView: View {
                 }
                 Button { add = true } label: { Label("Thêm kho", systemImage: "plus") }
             }
+            if let a = store.current, a.kind == .s3 { Section { NavigationLink { PhotoBackupView(account: a, drive: store.drive(a)) } label: { Label("Sao lưu ảnh", systemImage: "photo.on.rectangle.angled") } } }
             if let a = store.current { Section { Button("Đăng xuất \(a.title)", role: .destructive) { out = a }.accessibilityIdentifier("dang-xuat") } }
             Section {
                 HStack { Text("Phiên bản"); Spacer(); Text(Updates.mine).foregroundColor(.secondary) }

@@ -83,7 +83,7 @@ final class Watch: NSObject, URLSessionTaskDelegate {
 
     static func type(_ name: String) -> String { UTType(filenameExtension: (name as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream" }
 
-    private static func send(_ j: Job) async throws {
+    static func send(_ j: Job) async throws {
         // Không đè file cùng tên đã có trên kho.
         let dir = Item.parent(of: j.key), name = j.name
         var n = 2

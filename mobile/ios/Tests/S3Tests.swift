@@ -108,6 +108,14 @@ final class S3Tests: XCTestCase {
         try await finish(again, t)
         XCTAssertEqual(again.key, dir + "rong (2).bin")
 
+        // Sao lưu ảnh: cùng tên cùng cỡ là đã gửi rồi, cùng tên khác cỡ thì đặt tên khác.
+        let same = try await PhotoBackup.free(d, b, dir + "rong (2).bin", 5)
+        XCTAssertNil(same)
+        let other = try await PhotoBackup.free(d, b, dir + "rong.bin", 7)
+        XCTAssertEqual(other, dir + "rong (3).bin")
+        let fresh = try await PhotoBackup.free(d, b, dir + "chưa có.heic", 5)
+        XCTAssertEqual(fresh, dir + "chưa có.heic")
+
         // Dừng giữa chừng thì trên kho không có file.
         let g = try Staging.spot("dung.bin")
         try big.write(to: g)

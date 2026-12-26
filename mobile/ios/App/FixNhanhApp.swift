@@ -5,6 +5,9 @@ import SwiftUI
     @StateObject private var transfers = Transfers()
     @StateObject private var updates = Updates()
     @State private var splash = true
+    @Environment(\.scenePhase) private var phase
+
+    init() { PhotoBackup.register() } // iPhone bắt đăng ký trước khi app mở xong
 
     var body: some Scene {
         WindowGroup {
@@ -20,6 +23,10 @@ import SwiftUI
                     try? await Task.sleep(nanoseconds: wait)
                     withAnimation(.easeOut(duration: 0.35)) { splash = false }
                 }
+                .onChange(of: phase) { p in
+                    if p == .active { PhotoBackup.shared.start() } else if p == .background { PhotoBackup.shared.schedule() }
+                }
+                .onChange(of: store.current?.id) { _ in PhotoBackup.shared.start() }
                 .modifier(UpdateAlert(updates: updates, account: store.current?.id))
                 .environmentObject(updates)
                 .environmentObject(store)
