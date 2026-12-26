@@ -20,7 +20,7 @@ static class Tune {
   public static Func<string, int> Sc = a => Tool("sc.exe", a); public static Func<string, int> Raise = Elevate;
   static RegistryKey User { get { return Registry.CurrentUser; } } static RegistryKey Machine { get { return Prefix == "" ? Registry.LocalMachine : Registry.CurrentUser; } }
   static string At(bool machine, string path) { return Prefix == "" ? path : Prefix + (machine ? @"\May\" : @"\Nguoi\") + path; }
-  static RegistryKey Open(bool machine, string path) { return (machine ? Machine : User).OpenSubKey(At(machine, path)); } static RegistryKey Make(bool machine, string path) { return (machine ? Machine : User).CreateSubKey(At(machine, path)); }
+  public static RegistryKey Open(bool machine, string path) { return (machine ? Machine : User).OpenSubKey(At(machine, path)); } static RegistryKey Make(bool machine, string path) { return (machine ? Machine : User).CreateSubKey(At(machine, path)); }
   static int Tool(string exe, string args) { using (var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, exe), args) { UseShellExecute = false, CreateNoWindow = true })) { return p.WaitForExit(30000) ? p.ExitCode : -1; } }
 
   /* ---- Bộ nhớ ---- */
@@ -111,9 +111,12 @@ static class Tune {
   /* ---- Quyền quản trị: chỉ xin cho đúng việc cần, qua một lần chạy riêng ---- */
   public static bool IsAdmin { get { using (var w = WindowsIdentity.GetCurrent()) return new WindowsPrincipal(w).IsInRole(WindowsBuiltInRole.Administrator); } }
   static int Elevate(string args) { try { using (var p = Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location, args) { UseShellExecute = true, Verb = "runas" })) { p.WaitForExit(); return p.ExitCode; } } catch (System.ComponentModel.Win32Exception e) { return e.NativeErrorCode; } }
-  /** Phần chạy với quyền quản trị: --quyen dichvu tat|bat, --quyen khoidong <loại> <tên base64> tat|bat. */
+  /** Tạo RAID. Trả về 0 khi xong, còn lại xem Disks.Why. */
+  public static int Raid(string level, string name, string[] uids) { if (!Disks.Valid(level, name, uids)) return 2; return IsAdmin || Prefix != "" ? Disks.Make(level, name, uids) : Raise("--quyen raid " + level + " " + B64(name) + " " + B64(string.Join("|", uids))); }
+  static string B64(string s) { return Convert.ToBase64String(Encoding.UTF8.GetBytes(s)); } static string Un64(string s) { return Encoding.UTF8.GetString(Convert.FromBase64String(s)); }
+  /** Phần chạy với quyền quản trị: --quyen raid <kiểu> <tên> <các ổ>, --quyen dichvu tat|bat, --quyen khoidong <loại> <tên base64> tat|bat. */
   public static int Helper(string[] a) {
-    if (!IsAdmin) return 5; bool on = a[a.Length - 1] == "bat"; if (!on && a[a.Length - 1] != "tat") return 2;
+    if (!IsAdmin) return 5; if (a.Length == 5 && a[1] == "raid") try { var ids = Un64(a[4]).Split('|'); return Disks.Valid(a[2], Un64(a[3]), ids) ? Disks.Make(a[2], Un64(a[3]), ids) : 2; } catch (Exception) { return 1; } bool on = a[a.Length - 1] == "bat"; if (!on && a[a.Length - 1] != "tat") return 2;
     try { if (a.Length == 3 && a[1] == "dichvu") return SpareNow(!on) == 0 ? 0 : 1; if (a.Length == 5 && a[1] == "khoidong" && new[] { "Run", "Run32", "StartupFolder" }.Contains(a[2])) { SetBoot(new Boot { Machine = true, Kind = a[2], Name = Encoding.UTF8.GetString(Convert.FromBase64String(a[3])) }, on); return 0; } } catch (Exception) { return 1; } return 2;
   }
 }

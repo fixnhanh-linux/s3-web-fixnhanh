@@ -90,6 +90,8 @@ echo site=1";
       using (var a = q.GetResponse()) using (var t = new StreamReader(a.GetResponseStream())) { var b = new char[200]; int n = t.Read(b, 0, 200); return new string(b, 0, n).Contains("\"ok\":true"); }
     } catch { return false; }
   }
+  /** Chuyển cả bản Linux sang thư mục khác bằng lệnh có sẵn của WSL. */
+  public static async Task<Result> Move(string distro, string dir) { await Task.Run(() => Run("--terminate " + distro, null, 60, null)); return await Task.Run(() => Run("--manage " + distro + " --move \"" + dir + "\"", null, 24 * 3600, null)); }
   /** Tắt hẳn WSL, để mức bộ nhớ mới có tác dụng. */ public static Task<bool> Shutdown() { return Task.Run(() => Run("--shutdown", null, 60, null).Ok); }
   /** Một lệnh chờ sẵn trong Linux để WSL không tự tắt. App thoát thì ống đóng và lệnh tự dừng, không để lại gì. */
   static Process held; static string heldBy;
