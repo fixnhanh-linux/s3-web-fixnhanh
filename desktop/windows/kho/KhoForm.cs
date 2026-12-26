@@ -69,7 +69,7 @@ partial class KhoForm : Form {
     bottom = new Panel { Dock = DockStyle.Bottom, Height = Ui.Px(200) }; work = List(true); work.AccessibleName = "Đang gửi và tải"; work.Columns.Add("File", Ui.Px(300)); work.Columns.Add("Từ đâu tới đâu", Ui.Px(260)); work.Columns.Add("Tình trạng", Ui.Px(230));
     work.RetrieveVirtualItem += (s, e) => { var j = e.ItemIndex < shownJobs.Count ? shownJobs[e.ItemIndex] : new Job { Local = "", Key = "", Bucket = "" }; e.Item = new ListViewItem(new[] { j.Name, j.Up ? "Lên " + j.Bucket + "/" + j.Key.Substring(0, j.Key.LastIndexOf('/') + 1).TrimEnd('/') : "Về " + Path.GetDirectoryName(j.Local), State(j) }) { ForeColor = j.S == St.Fail ? Red : Ink, ToolTipText = j.Error ?? "" }; };
     work.Resize += (s, e) => { WorkFit(); if (IsHandleCreated) BeginInvoke((Action)WorkFit); }; work.ItemActivate += (s, e) => { foreach (int i in work.SelectedIndices) { if (i >= shownJobs.Count) break; var j = shownJobs[i]; if (j.Error != null) Ui.Error(j.Name + "\n\n" + j.Error); else if (!j.Up && j.S == St.Done && File.Exists(j.Local)) System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + j.Local + "\""); break; } };
-    var wm = new ContextMenuStrip { ShowImageMargin = false, Font = new Font("Segoe UI", 9.5f) }; wm.Items.Add("Dừng", null, (s, e) => Jobs.Halt(PickedJobs())); wm.Items.Add("Chạy lại", null, (s, e) => Jobs.Retry(PickedJobs())); wm.Items.Add("Huỷ và bỏ khỏi danh sách", null, (s, e) => { Jobs.Cancel(PickedJobs()); Draw(); }); work.ContextMenuStrip = wm;
+    var wm = new ContextMenuStrip { ShowImageMargin = false, Font = new Font("Segoe UI", 9.5f) }; wm.Items.Add("Dừng", null, (s, e) => Jobs.Halt(PickedJobs())); wm.Items.Add("Chạy lại", null, (s, e) => Jobs.Retry(PickedJobs())); wm.Items.Add("Tốc độ và số file cùng lúc...", null, (s, e) => SpeedBox()); wm.Items.Add("Huỷ và bỏ khỏi danh sách", null, (s, e) => { Jobs.Cancel(PickedJobs()); Draw(); }); work.ContextMenuStrip = wm;
     var wb = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Padding = new Padding(Ui.Px(12), Ui.Px(6), Ui.Px(16), Ui.Px(4)), BackColor = Soft }; wb.ColumnStyles.Add(new ColumnStyle()); wb.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); sum = new Label { AutoSize = true, Anchor = AnchorStyles.Left }; total = new Meter { Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = new Padding(Ui.Px(12), 0, 0, 0), AccessibleName = "Tiến độ chung" };
     wb.Controls.Add(sum); wb.Controls.Add(total);
 
@@ -121,7 +121,7 @@ partial class KhoForm : Form {
   async void Login(string why, bool byKey = false) {
     if (asking) return; asking = true; bool add = In;
     try { using (var f = new KhoLoginForm(why ?? (add ? "Mở kho khác bằng khoá S3." : "Mở kho file của bạn trên máy này."), byKey, add ? (Func<Task<bool>>)Leave : null)) if (f.ShowDialog(this) != DialogResult.OK) { Hint(); return; } } finally { asking = false; }
-    if (last != S3.Who) { if (last != null) { Jobs.Halt(Jobs.Snapshot()); await DriveStop(true); } Blank(); } Jobs.Unlock(); Begin();
+    if (last != S3.Who) { if (last != null) { Jobs.Close(); await DriveStop(true); } Blank(); } Jobs.Unlock(); Begin();
   }
   string last;
   void Blank() { trail.Clear(); trailAt = -1; Steps(); ShowPins(new List<PinAt>()); round++; cur = null; prefix = ""; search = null; Diary.Clear(); buckets.Clear(); stores.Items.Clear(); Arrange(new List<Entry>()); Crumbs(); Me(null); Hint(); }
@@ -130,7 +130,7 @@ partial class KhoForm : Form {
   async Task<bool> Leave() {
     if (Jobs.Busy && !Ui.Ask("Đang gửi hoặc tải file. Rời tài khoản này sẽ dừng tất cả. Vẫn tiếp tục?")) return false; if (Mounted && !await DriveStop(false)) return false;
     if (planQuit != null) planQuit(); Jobs.Halt(Jobs.Snapshot()); for (int i = 0; i < 40 && Jobs.Snapshot().Any(j => j.S == St.Run); i++) await Task.Delay(100); // để lượt gửi dở kịp trả chỗ
-    try { await Task.Run(() => Api.Call("POST", "/logout")); } catch { } Jobs.Tidy(); return true;
+    try { await Task.Run(() => Api.Call("POST", "/logout")); } catch { } Jobs.Close(); return true;
   }
   async void Switch(Seat s) {
     if (asking || S3.Is(s)) return; var sk = Config.Unseal(s.Secret); if (sk == null) { Ui.Error("Windows không đọc lại được khoá này. Hãy thêm lại khoá."); Config.Now.S3Saved.Remove(s); Config.Now.Save(); return; }
@@ -145,7 +145,7 @@ partial class KhoForm : Form {
   }
   public ContextMenuStrip Gear; public void Seats1() { Seats(Gear); }
   async void Begin() {
-    last = S3.Who; Me(null); await Guard(() => Task.Run(() => { Jobs.Leftover(); })); await Stores(); if (cur == null && buckets.Count > 0) { stores.Items[0].Selected = true; stores.Items[0].Focused = true; files.Focus(); } DriveBack();
+    last = S3.Who; Me(null); if (In && Jobs.Recall(last) > 0) { ShowTab("viec", false); Draw(); } await Guard(() => Task.Run(() => { Jobs.Leftover(); })); await Stores(); if (cur == null && buckets.Count > 0) { stores.Items[0].Selected = true; stores.Items[0].Focused = true; files.Focus(); } DriveBack();
   }
   async Task Stores() {
     await Guard(async () => {
@@ -278,23 +278,24 @@ partial class KhoForm : Form {
     if (seen != Jobs.Version) { seen = Jobs.Version; jobs = Jobs.Snapshot(); } Sift();
     int done = 0, bad = 0, live = 0, first = -1; double size = 0, got = 0; for (int i = 0; i < jobs.Count; i++) { var j = jobs[i]; if (j.S == St.Stop) continue; if (j.S == St.Fail) { bad++; continue; } size += j.Size; got += Math.Min(j.Done, j.Size); if (j.S == St.Done) done++; else { live++; if (first < 0 && j.S == St.Run) first = 1; } } if (first >= 0) first = shownJobs.FindIndex(j => j.S == St.Run); { }
     var now = DateTime.UtcNow; var dt = (now - clock).TotalSeconds; if (dt > 0.25) { long m = Jobs.Moved; speed = speed * 0.7 + (m - moved) / dt * 0.3; moved = m; clock = now; }
-    TabJobs(live); if (jobs.Count == 0 && planQuit == null) { if (sum.Text != "Không có việc nào đang chạy") { sum.Text = "Không có việc nào đang chạy"; total.Value = 0; } } else {
+    if ((now - kept).TotalSeconds > 5) { kept = now; Task.Run((Action)Jobs.Keep); } TabJobs(live); if (jobs.Count == 0 && planQuit == null) { if (sum.Text != "Không có việc nào đang chạy") { sum.Text = "Không có việc nào đang chạy"; total.Value = 0; } } else {
       if (live > 0 || work.VirtualListSize != shownJobs.Count || bottom.Tag as string != done + "/" + bad) { work.Invalidate(); if (first >= 0 && !work.Focused && first != shown) { shown = first; try { work.EnsureVisible(first); } catch { } } } bottom.Tag = done + "/" + bad;
-      var t = planQuit != null && live == 0 ? "Đang xem thư mục..." : Jobs.Locked ? "Đang chờ đăng nhập lại" : live > 0 ? "Xong " + done.ToString("N0") + " trong " + (done + live).ToString("N0") + " file, " + Big(speed) + "/giây" : "Đã xong " + done.ToString("N0") + " file"; if (bad > 0) t += ", " + bad.ToString("N0") + " file lỗi"; int off = jobs.Count - done - live - bad; if (off > 0) t += ", " + off.ToString("N0") + " đã dừng"; if (sum.Text != t) sum.Text = t;
+      var t = planQuit != null && live == 0 ? "Đang xem thư mục..." : Jobs.Locked ? "Đang chờ đăng nhập lại" : live > 0 ? "Xong " + done.ToString("N0") + " trong " + (done + live).ToString("N0") + " file, " + Big(speed) + "/giây" : "Đã xong " + done.ToString("N0") + " file"; if (bad > 0) t += ", " + bad.ToString("N0") + " file lỗi"; int off = jobs.Count - done - live - bad; if (off > 0 && done + live + bad == 0) t = off.ToString("N0") + " việc chưa xong, bấm Chạy hết để làm tiếp"; else if (off > 0) t += ", " + off.ToString("N0") + " đã dừng"; if (live > 0 && Config.Now.Speed > 0) t += ", tối đa " + Big(Config.Now.Speed * 1024.0) + "/giây"; if (sum.Text != t) sum.Text = t;
       total.Value = size <= 0 ? (live == 0 && done > 0 ? 1000 : 0) : (int)Math.Min(1000, got * 1000 / size);
     }
     if (Jobs.Locked && !asking && In) { Config.Now.SetSession(null); Config.Now.Save(); BeginInvoke((Action)(() => Login("Phiên đăng nhập đã hết. Đăng nhập lại để gửi và tải tiếp."))); }
     if (dirty && !loading && In && drag == null && (live == 0 || (now - fresh).TotalSeconds > 4)) { if (cur != null && search == null) Fill(true); else dirty = false; var s = Stores(); }
   }
-  int shown = -1;
+  int shown = -1; DateTime kept;
+  void SpeedBox() { using (var f = new SpeedForm()) { if (f.ShowDialog(this) != DialogResult.OK) return; Config.Now.Speed = f.Speed; Config.Now.Lanes = f.Lanes; Config.Now.Save(); Jobs.Tune(); Draw(); } }
   void WorkFit() { int w = work.ClientSize.Width; if (work.Columns.Count < 3 || w < 50) return; int a = w * 36 / 100, b = w * 30 / 100, c = w - a - b - 2; if (work.Columns[0].Width == a && work.Columns[2].Width == c) return; work.Columns[0].Width = a; work.Columns[1].Width = b; work.Columns[2].Width = c; if (work.IsHandleCreated) Native.ShowScrollBar(work.Handle, 0, false); }
   protected override void OnFormClosing(FormClosingEventArgs e) {
     if (e.CloseReason == CloseReason.UserClosing && Mounted && !leaving) { e.Cancel = true; Hide(); if (!told) { told = true; Tell("Ổ " + Mount.Letter + " vẫn dùng được. Muốn thoát hẳn: bấm chuột phải biểu tượng này, chọn Thoát."); } base.OnFormClosing(e); return; }
     if (e.CloseReason == CloseReason.UserClosing && Mounted && Vault.Waiting().Count > 0 && !Ui.Ask("Còn " + Vault.Waiting().Count + " file trên ổ " + Mount.Letter + " chưa gửi xong. Thoát bây giờ thì lần sau mở app sẽ gửi tiếp. Vẫn thoát?")) { e.Cancel = true; base.OnFormClosing(e); return; }
     if (Mounted && !Mount.Off(e.CloseReason != CloseReason.UserClosing)) { if (!Ui.Ask("Còn file đang mở trên ổ " + Mount.Letter + ". File chưa lưu sẽ mất. Vẫn thoát?")) { e.Cancel = true; base.OnFormClosing(e); return; } Mount.Off(true); }
-    if (e.CloseReason == CloseReason.UserClosing && Jobs.Busy && !Ui.Ask("Đang gửi hoặc tải file. Đóng app sẽ dừng tất cả. Vẫn đóng?")) { e.Cancel = true; base.OnFormClosing(e); return; }
+    if (e.CloseReason == CloseReason.UserClosing && Jobs.Busy && !Ui.Ask("Đang gửi hoặc tải file. Đóng app sẽ dừng tất cả, lần sau mở app bạn có thể chạy tiếp. Vẫn đóng?")) { e.Cancel = true; base.OnFormClosing(e); return; }
     if (e.CloseReason == CloseReason.UserClosing && !Jobs.Busy && drafts.Count > 0 && !Ui.Ask("Bạn đã mở " + drafts.Count + " file để sửa. Đóng app thì các lần lưu sau không tự lên kho nữa. Vẫn đóng?")) { e.Cancel = true; base.OnFormClosing(e); return; }
-    if (planQuit != null) planQuit(); round++; Jobs.Halt(Jobs.Snapshot()); Hide(); for (int i = 0; i < 50 && Jobs.Snapshot().Any(j => j.S == St.Run); i++) System.Threading.Thread.Sleep(100); tick.Stop(); watch.Stop(); look.Stop(); factTimer.Stop(); Dav.Stop(); if (tray != null) tray.Dispose(); DropDrafts(); base.OnFormClosing(e);
+    if (planQuit != null) planQuit(); round++; Jobs.Halt(Jobs.Snapshot()); Hide(); for (int i = 0; i < 50 && Jobs.Snapshot().Any(j => j.S == St.Run); i++) System.Threading.Thread.Sleep(100); Jobs.Keep(); tick.Stop(); watch.Stop(); look.Stop(); factTimer.Stop(); Dav.Stop(); if (tray != null) tray.Dispose(); DropDrafts(); base.OnFormClosing(e);
   }
   protected override void WndProc(ref Message m) {
     if (m.Msg == Program.Wake) { Front(); return; } if (m.Msg == Program.Quit) { if (!Jobs.Busy && drafts.Count == 0 && Vault.Waiting().Count == 0) { foreach (var f in Application.OpenForms.Cast<Form>().Where(x => x != this && x.Modal).ToList()) f.DialogResult = DialogResult.Cancel; BeginInvoke((Action)Exit); } return; } base.WndProc(ref m);

@@ -201,6 +201,22 @@ class S3 {
   }
   class Grant { public string Who, Kind, Right, Code, Raw; public bool Owner; }
   static readonly Dictionary<string, string> Rights = new Dictionary<string, string> { { "FULL_CONTROL", "Toàn quyền" }, { "READ", "Xem và tải về" }, { "WRITE", "Ghi" }, { "READ_ACP", "Xem quyền" }, { "WRITE_ACP", "Đổi quyền" } };
+  /** Ai cũng làm được gì theo bucket policy: "" là không có, null là khoá này không được xem. Có điều kiện hoặc luật cấm thì chỉ nói là có, không đoán. */
+  string Policy(string b, out bool all) {
+    all = false; string t = null; try { Send("GET", b, null, Q("policy", ""), null, null, r => { using (var s = new System.IO.StreamReader(r.GetResponseStream(), Encoding.UTF8)) t = s.ReadToEnd(); }); } catch (S3Error e) { if (e.Status == 404 || e.Code == "NoSuchBucketPolicy") return ""; if (e.Status == 0 || e.Status == 401) throw; return null; }
+    Dictionary<string, object> d; try { d = new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(t) as Dictionary<string, object>; } catch (ArgumentException) { return null; } catch (InvalidOperationException) { return null; } if (d == null || !d.ContainsKey("Statement")) return "";
+    Func<object, string[]> many = v => v is string ? new[] { (string)v } : v is IList ? ((IList)v).OfType<string>().ToArray() : new string[0]; bool read = false, list = false, write = false, odd = false, whole = false;
+    foreach (var s in d["Statement"] is IList ? ((IList)d["Statement"]).OfType<Dictionary<string, object>>() : new[] { d["Statement"] }.OfType<Dictionary<string, object>>()) {
+      object p; if (!s.TryGetValue("Principal", out p)) { odd = true; continue; } var who = p as Dictionary<string, object>; bool any = many(p).Contains("*") || (who != null && who.ContainsKey("AWS") && many(who["AWS"]).Contains("*")); if (!any) { odd = true; continue; }
+      if (s.ContainsKey("Condition") || s.ContainsKey("NotAction") || s.ContainsKey("NotResource") || !s.ContainsKey("Action") || !s.ContainsKey("Effect") || !"Allow".Equals(s["Effect"])) { odd = true; continue; }
+      foreach (var a in many(s["Action"]).Select(x => x.ToLowerInvariant())) { Func<string, bool> hits = n => Regex.IsMatch(n, "^" + Regex.Escape(a).Replace("\\*", ".*") + "$"); if (hits("s3:getobject")) { read = true; if (s.ContainsKey("Resource") && many(s["Resource"]).Any(x => x == "*" || x.EndsWith(":::" + b + "/*") || x.EndsWith(":::*"))) whole = true; } if (hits("s3:listbucket")) list = true; if (hits("s3:putobject") || hits("s3:deleteobject")) write = true; }
+    }
+    all = read || list || write; if (!all) return odd ? "Có luật riêng, xem ở trang của nhà cung cấp" : ""; return string.Join(", ", new[] { read ? whole ? "xem và tải mọi file" : "xem và tải một số thư mục" : null, list ? "xem danh sách file" : null, write ? "ghi hoặc xoá file" : null }.Where(x => x != null)) + (odd ? ", kèm luật riêng" : "");
+  }
+  object[] StoreRights(string b) {
+    var l = Grants(b, null).Select(g => (object)D("who", g.Owner ? "Chủ kho" + g.Who.Substring(8) : g.Who, "kind", g.Kind, "right", g.Code == "READ" ? "Xem danh sách file" : g.Code == "WRITE" ? "Thêm, sửa, xoá file" : g.Right, "owner", g.Owner)).ToList();
+    bool all; var p = Policy(b, out all); if (p != "") l.Add(D("who", all ? "Mọi người" : "Bucket policy", "kind", "policy", "right", p == null ? "Khoá này không được xem" : char.ToUpper(p[0]) + p.Substring(1), "owner", false, "open", all)); return l.ToArray();
+  }
   List<Grant> Grants(string b, string k) {
     var x = Xml("GET", b, k, Q("acl", "")); var own = Val(Kids(x, "Owner").FirstOrDefault(), "ID"); return Kids(Kids(x, "AccessControlList").FirstOrDefault(), "Grant").Select(g => {
       var t = Kids(g, "Grantee").FirstOrDefault(); var id = Val(t, "ID"); var uri = Val(t, "URI"); var mail = Val(t, "EmailAddress"); var code = Val(g, "Permission"); string right; if (!Rights.TryGetValue(code, out right)) right = code; bool mine = uri == "" && mail == "" && id == own; var show = Val(t, "DisplayName");
@@ -273,7 +289,7 @@ class S3 {
       case "POST headers": Relabel(b, dv("key"), dv("etag"), Texts(d, "headers"), Texts(d, "meta")); return ok;
       case "GET tags": return Kids(Kids(Xml("GET", b, qv("key"), Q("tagging", "")), "TagSet").FirstOrDefault(), "Tag").Select(x => (object)D("key", Val(x, "Key"), "value", Val(x, "Value"))).ToArray();
       case "POST tags": Retag(b, dv("key"), ((IList)d["tags"]).Cast<Dictionary<string, object>>().Select(x => new KeyValuePair<string, string>(((string)x["key"]).Trim(), ((string)x["value"]).Trim())).ToList()); return ok;
-      case "GET acl": return Grants(b, qv("key")).Select(g => (object)D("who", g.Who, "kind", g.Kind, "right", g.Right, "owner", g.Owner)).ToArray();
+      case "GET acl": if (string.IsNullOrEmpty(qv("key"))) return StoreRights(b); return Grants(b, qv("key")).Select(g => (object)D("who", g.Who, "kind", g.Kind, "right", g.Right, "owner", g.Owner)).ToArray();
       case "POST acl": Send("PUT", b, dv("key"), Q("acl", ""), null, new Dictionary<string, string> { { "x-amz-acl", true.Equals(d["public"]) ? "public-read" : "private" } }, r => { }); return ok;
       case "GET versions": return Vers(b, qv("key")).TakeWhile(x => x.Key == qv("key")).Where(x => !x.Gone).Select(x => (object)D("id", x.Id, "size", x.Size, "modified", x.At, "latest", x.Last)).ToArray();
       case "GET trash": return Vers(b, "").Where(x => x.Gone && x.Last).Take(1000).Select(x => (object)D("key", x.Key, "marker", x.Id, "deleted", x.At)).ToArray();

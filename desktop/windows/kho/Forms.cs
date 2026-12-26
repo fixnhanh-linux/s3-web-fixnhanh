@@ -89,6 +89,14 @@ class PickStore : Dlg {
     Title((copy ? "Chép" : "Chuyển") + " mọi file trong " + from); box = Row("Sang kho", Combo(others, 0)); Note(copy ? "Bản chép cũng tính vào dung lượng. Có tên trùng ở kho kia thì app dừng lại và chưa chép gì." : "Kho " + from + " sẽ trống sau khi chuyển. Có tên trùng ở kho kia thì app dừng lại và chưa chuyển gì."); var ok = Btn(copy ? "Chép" : "Chuyển", () => DialogResult = DialogResult.OK, true); Foot.Controls.Add(ok); Foot.Controls.Add(Btn("Huỷ", Close)); AcceptButton = ok;
   }
 }
+class SpeedForm : Dlg {
+  static readonly int[] Steps = { 0, 256, 512, 1024, 2048, 5120, 10240, 20480, 51200 }; readonly ComboBox a; readonly NumericUpDown b; public int Speed { get { return Steps[a.SelectedIndex]; } } public int Lanes { get { return (int)b.Value; } }
+  public SpeedForm() : base("Tốc độ và số file cùng lúc") {
+    int at = Array.FindLastIndex(Steps, s => s <= Config.Now.Speed); a = Row("Tốc độ tối đa", Combo(Steps.Select(s => s == 0 ? "Không giới hạn" : Dlg1.Big(s * 1024.0) + "/giây").ToArray(), at), 200); b = Row("Số file cùng lúc", new NumericUpDown { Minimum = 1, Maximum = 8, Value = Math.Max(1, Math.Min(8, Config.Now.Lanes)) }, 100);
+    Note("Giới hạn tính chung cho mọi file trong thẻ Đang chạy. Ổ đĩa gắn từ kho và kéo file ra ngoài không bị giới hạn. Nhiều file nhỏ thì tăng số file cùng lúc sẽ nhanh hơn; mạng yếu thì nên để 1 hoặc 2.");
+    var ok = Btn("Lưu", () => DialogResult = DialogResult.OK, true); Foot.Controls.Add(ok); Foot.Controls.Add(Btn("Huỷ", Close)); AcceptButton = ok;
+  }
+}
 class ExpireForm : Dlg {
   readonly NumericUpDown a, b; public int Days { get { return (int)a.Value; } } public int Old { get { return (int)b.Value; } }
   public ExpireForm(Bucket s) : base("Tự xoá file cũ") {

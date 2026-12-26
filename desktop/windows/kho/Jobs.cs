@@ -9,16 +9,29 @@ namespace FixNhanh {
 enum St { Wait, Run, Done, Fail, Stop }
 class Job {
   public bool Up; public string Bucket, Key, Local, Error; public long Size, Done; public DateTime At; public St S; public volatile bool Quit, Landed, Gone; public HttpWebRequest Live;
+  public bool Temp; public DateTime? Since; // Temp: bản nháp đang mở để sửa, tắt app là mất nên không nhớ; Since: việc dở từ lần mở trước, dừng lúc này
   public string Name { get { return Up ? Path.GetFileName(Local) : Store.Last(Key); } }
+}
+/** Giữ tổng tốc độ của mọi file trong hàng đợi dưới mức người dùng đặt. */
+static class Pace {
+  static readonly object Gate = new object(); static DateTime due; static int round;
+  public static void Reset() { lock (Gate) { round++; due = DateTime.MinValue; } }
+  public static void Pay(long n, Func<bool> quit) {
+    double rate = Config.Now.Speed * 1024.0; if (rate <= 0) return; DateTime mine; int r;
+    lock (Gate) { var now = DateTime.UtcNow; if (due < now) due = now; due = due.AddSeconds(n / rate); mine = due; r = round; }
+    while (r == round && !quit()) { var left = (mine - DateTime.UtcNow).TotalMilliseconds; if (left <= 0) return; Thread.Sleep((int)Math.Min(100, left + 1)); }
+  }
 }
 /** Hàng đợi gửi và tải, chạy vài file một lúc. */
 static class Jobs {
-  const int Workers = 3; static readonly object Gate = new object(); static readonly List<Job> all = new List<Job>(); static readonly Queue<Job> next = new Queue<Job>(); static int running;
+  static int Workers { get { return Math.Max(1, Math.Min(8, Config.Now.Lanes)); } } static readonly object Gate = new object(); static readonly List<Job> all = new List<Job>(); static readonly Queue<Job> next = new Queue<Job>(); static int running;
   public static bool Locked; public static long Moved; public static int Version; // Locked: hết phiên, chờ đăng nhập lại
   public static Action<Job> Finished = j => { };
   public static List<Job> Snapshot() { lock (Gate) return all.ToList(); }
   public static void Add(IEnumerable<Job> l) { lock (Gate) { foreach (var j in l) { all.Add(j); next.Enqueue(j); } Version++; Kick(); } }
   static void Kick() { if (!Locked) for (int n = Math.Min(Workers - running, next.Count); n > 0; n--) Start(); }
+  /** Áp dụng số file cùng lúc vừa đổi. Bớt đi thì file đang chạy vẫn chạy nốt. */
+  public static void Tune() { Pace.Reset(); lock (Gate) Kick(); }
   static void Start() { running++; new Thread(Loop) { IsBackground = true }.Start(); }
   public static void Unlock() { lock (Gate) { Locked = false; Kick(); } }
   public static void Halt(IEnumerable<Job> l) { foreach (var j in l) { HttpWebRequest q; lock (Gate) { if (j.S == St.Wait) { j.S = St.Stop; continue; } if (j.S != St.Run) continue; j.Quit = true; q = j.Live; } if (q != null) q.Abort(); } }
@@ -29,9 +42,9 @@ static class Jobs {
   public static bool Busy { get { lock (Gate) return all.Any(j => j.S == St.Wait || j.S == St.Run); } }
   static void Loop() {
     while (true) {
-      Job j; lock (Gate) { do { if (Locked || next.Count == 0) { running--; return; } j = next.Dequeue(); } while (j.S != St.Wait); j.S = St.Run; j.Done = 0; j.Landed = false; }
+      Job j; lock (Gate) { do { if (Locked || next.Count == 0 || running > Workers) { running--; return; } j = next.Dequeue(); } while (j.S != St.Wait); j.S = St.Run; j.Done = 0; j.Landed = false; }
       var end = St.Done; string why = null;
-      try { if (j.Up) Send(j); else Take(j); j.Done = j.Size; }
+      try { if (j.Since != null) Fresh(j); if (j.Up) Send(j); else Take(j); j.Done = j.Size; }
       catch (Exception e) {
         var a = e as ApiError; if (j.Quit) end = St.Stop;
         else if (a != null && a.Status == 401) { lock (Gate) { Locked = true; j.S = St.Wait; j.Done = 0; next.Enqueue(j); } continue; }
@@ -40,6 +53,13 @@ static class Jobs {
       lock (Gate) { j.Live = null; j.Error = why; j.S = end; if (j.Gone) { all.Remove(j); Version++; } } Finished(j);
     }
   }
+  /** Việc dở từ lần mở trước: nơi đến có thể đã có bản mới hơn, thay luôn thì mất. Báo một lần, chạy lại là đồng ý thay. */
+  static void Fresh(Job j) {
+    var since = j.Since.Value; DateTime? there = null;
+    if (!j.Up) { var f = new FileInfo(Files.Long(j.Local)); if (f.Exists) there = f.LastWriteTimeUtc > f.CreationTimeUtc ? f.LastWriteTimeUtc : f.CreationTimeUtc; }
+    else try { DateTime t; if (DateTime.TryParse(Api.Call("GET", "/buckets/" + j.Bucket + "/info?key=" + Store.Esc(j.Key))["modified"] as string, null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out t)) there = t; } catch (ApiError e) { if (e.Status != 404) throw; }
+    j.Since = null; if (there > since) throw new IOException((j.Up ? "Trên kho" : "Trên máy") + " đã có bản mới hơn. Chạy lại để thay bản đó.");
+  }
   static string Why(Exception e) {
     int c = e.HResult & 0xffff; if (e is ApiError) return e.Message; if (e is FileNotFoundException || e is DirectoryNotFoundException) return "File trên máy không còn ở chỗ cũ."; if (e is UnauthorizedAccessException) return "Windows không cho đọc hoặc ghi ở đây.";
     if (e is IOException && (c == 32 || c == 33)) return "File đang mở ở app khác."; if (e is IOException && (c == 112 || c == 39)) return "Ổ đĩa đã đầy."; if (e is PathTooLongException) return "Đường dẫn quá dài."; return e.Message;
@@ -47,7 +67,7 @@ static class Jobs {
   static void Send(Job j) {
     var f = new FileInfo(j.Local); long size = f.Length; var at = f.LastWriteTimeUtc; j.Size = size; long was = 0;
     Action still = () => { if (j.Quit) throw new Stopped(); f.Refresh(); if (!f.Exists || f.Length != size || f.LastWriteTimeUtc != at) throw new IOException("File bị sửa trong lúc gửi. Bấm Thử lại để gửi bản mới."); };
-    Api.UploadTo(j.Bucket, j.Key, size, Files.Type(j.Key), () => new FileStream(j.Local, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), n => { if (j.Quit) throw new Stopped(); if (n > was) Interlocked.Add(ref Moved, n - was); was = n; j.Done = n; }, still, Track); j.Landed = true;
+    Api.UploadTo(j.Bucket, j.Key, size, Files.Type(j.Key), () => new FileStream(j.Local, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), n => { if (j.Quit) throw new Stopped(); long more = n - was; was = n; j.Done = n; if (more > 0) { Interlocked.Add(ref Moved, more); Pace.Pay(more, () => j.Quit); } }, still, Track); j.Landed = true;
     // Bản vừa gửi có thể lẫn cũ mới nếu file bị sửa giữa chừng.
     f.Refresh(); if (!f.Exists || f.Length != size || f.LastWriteTimeUtc != at) throw new IOException("File bị sửa trong lúc gửi. Bấm Thử lại để gửi bản mới.");
   }
@@ -55,7 +75,7 @@ static class Jobs {
     var to = Files.Long(j.Local); Directory.CreateDirectory(Path.GetDirectoryName(to)); var tmp = Path.GetDirectoryName(to).TrimEnd('\\') + "\\~" + Guid.NewGuid().ToString("N").Substring(0, 12) + ".dang-tai";
     try { var d = new DriveInfo(Path.GetPathRoot(j.Local)); if (d.AvailableFreeSpace < j.Size) throw new IOException("Ổ đĩa không đủ chỗ trống."); } catch (ArgumentException) { } // ổ mạng: không đo được
     try {
-      using (var o = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) Fetch(j.Bucket, j.Key, () => j.Quit, q => j.Live = q, at => { o.SetLength(at); o.Position = at; j.Done = at; }, (b, n) => { o.Write(b, 0, n); j.Done += n; Interlocked.Add(ref Moved, n); }, n => j.Size = n);
+      using (var o = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) Fetch(j.Bucket, j.Key, () => j.Quit, q => j.Live = q, at => { o.SetLength(at); o.Position = at; j.Done = at; }, (b, n) => { o.Write(b, 0, n); j.Done += n; Interlocked.Add(ref Moved, n); Pace.Pay(n, () => j.Quit); }, n => j.Size = n);
       Native.MarkWeb(tmp); if (j.At.Year > 1980) File.SetLastWriteTimeUtc(tmp, j.At); // đánh dấu trước, vì nó làm đổi giờ sửa
       if (j.Quit) throw new Stopped(); if (Directory.Exists(to)) throw new IOException("Đã có thư mục trùng tên."); Native.Replace(tmp, to);
     } finally { try { File.Delete(tmp); } catch { } }
@@ -79,6 +99,26 @@ static class Jobs {
       if (++fails > 5) throw new ApiError(lost, 0); for (int i = 0; i < fails * 10 && !quit(); i++) Thread.Sleep(100);
     }
   }
+  /* ---- Nhớ việc chưa xong qua lần mở sau, riêng từng tài khoản ---- */
+  public class Kept { public bool Up; public string Bucket, Key, Local, Error; public long Size; public DateTime At, Since; }
+  public static string Owner; static readonly object book = new object(); static string marks = ""; static string KeptPath { get { return Path.Combine(Config.Dir, "viec-do.json"); } }
+  static Dictionary<string, List<Kept>> Book() { return Config.Read<Dictionary<string, List<Kept>>>(KeptPath) ?? new Dictionary<string, List<Kept>>(); }
+  public static void Keep() {
+    lock (book) {
+      if (Owner == null) return; var now = DateTime.UtcNow; List<Kept> l; lock (Gate) l = all.Where(j => j.S != St.Done && !j.Temp && !j.Gone).Take(50000).Select(j => new Kept { Up = j.Up, Bucket = j.Bucket, Key = j.Key, Local = j.Local, Error = j.S == St.Fail ? j.Error : null, Size = j.Size, At = j.At, Since = j.Since ?? now }).ToList();
+      var m = Owner + "\n" + string.Join("\n", l.Select(k => k.Up + k.Bucket + "/" + k.Key + "|" + k.Local + "|" + k.Error)); if (m == marks) return;
+      try { var b = Book(); if (l.Count == 0 && !b.ContainsKey(Owner)) { marks = m; return; } b.Remove(Owner); if (l.Count > 0) b[Owner] = l; if (b.Count == 0) File.Delete(KeptPath); else Config.Write(KeptPath, b); marks = m; } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+  }
+  /** Đưa việc dở của tài khoản này trở lại danh sách, ở trạng thái đã dừng. */
+  public static int Recall(string owner) {
+    lock (book) {
+      if (Owner == owner) return 0; Owner = owner; marks = ""; List<Kept> l; if (!Book().TryGetValue(owner, out l) || l == null) return 0;
+      l.RemoveAll(k => k == null || string.IsNullOrEmpty(k.Bucket) || string.IsNullOrEmpty(k.Key) || string.IsNullOrEmpty(k.Local)); lock (Gate) { all.AddRange(l.Select(k => new Job { Up = k.Up, Bucket = k.Bucket, Key = k.Key, Local = k.Local, Error = k.Error, Size = k.Size, At = k.At.ToUniversalTime(), Since = k.Since.ToUniversalTime(), S = k.Error == null ? St.Stop : St.Fail })); Version++; } return l.Count;
+    }
+  }
+  /** Rời tài khoản: ghi lại việc dở rồi bỏ khỏi danh sách, để không chạy nhầm sang tài khoản sau. */
+  public static void Close() { Keep(); lock (book) Owner = null; Cancel(Snapshot()); Tidy(); }
   /* Lượt gửi dở giữ chỗ dung lượng trên web, nên ghi lại mã để lần mở sau trả chỗ, kể cả khi máy tắt đột ngột. */
   static readonly HashSet<string> open = new HashSet<string>(); static string OpenPath { get { return Path.Combine(Config.Dir, "dang-gui.txt"); } }
   public static void Track(string id, bool on) { lock (open) { if (on) open.Add(id); else open.Remove(id); try { Directory.CreateDirectory(Config.Dir); File.WriteAllLines(OpenPath, open); } catch { } } }

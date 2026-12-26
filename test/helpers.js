@@ -42,7 +42,7 @@ export async function startStack({ smtp = false, scan = 3600, env = {} } = {}) {
   const stop = async () => {
     if (child && child.exitCode === null) { const done = new Promise((r) => child.once('exit', r)); child.kill(); await done; }
     mail?.close();
-    execFileSync('docker', ['rm', '-f', name], { stdio: 'ignore' });
+    execFileSync('docker', ['rm', '-f', '-v', name], { stdio: 'ignore' });
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
   };
   try {

@@ -42,7 +42,7 @@ partial class KhoForm {
     add(t1, "Bản cũ của file...", C | Keys.H, null, file, () => { using (var f = new OldForm(cur, Picked()[0])) f.ShowDialog(this); dirty = true; }); add(t1, "Thông tin file...", Keys.None, "Alt+Enter", file, Facts);
 
     var t2 = head("Công cụ"); add(t2, "Link đã tạo...", C | S | Keys.L, null, idle, () => { using (var f = new LinksForm()) f.ShowDialog(this); }); add(t2, "Kết nối S3 khác...", Keys.None, null, idle, () => { using (var f = new FarForm()) f.ShowDialog(this); }); peekItem = add(t2, "Khung xem trước", Keys.F3, null, idle, () => { Config.Now.Peek = !Config.Now.Peek; Config.Now.Save(); PeekFit(); }); add(t2, "Khung chi tiết", Keys.F6, null, idle, () => ShowTab(tab == "" ? shut ?? "tin" : "", true)); gridItem = add(t2, "Xem dạng lưới", Keys.F4, null, idle, ToggleGrid); add(t2, "Lùi lại", Keys.None, "Alt+Left", () => Idle && prev.Enabled, () => Walk(-1)); add(t2, "Đi tới", Keys.None, "Alt+Right", () => Idle && next1.Enabled, () => Walk(1)); line(t2);
-    add(t2, "Đổi nơi lưu file tải về...", Keys.None, null, always, () => PickHome()); add(t2, "Mở nơi lưu file tải về", Keys.None, null, always, () => { Directory.CreateDirectory(Config.Now.Folder); Ui.Open(Config.Now.Folder); }); add(t2, "Mở trang web", Keys.None, null, always, () => Ui.Open(Here())); line(t2);
+    add(t2, "Đổi nơi lưu file tải về...", Keys.None, null, always, () => PickHome()); add(t2, "Tốc độ và số file cùng lúc...", Keys.None, null, always, SpeedBox); add(t2, "Mở nơi lưu file tải về", Keys.None, null, always, () => { Directory.CreateDirectory(Config.Now.Folder); Ui.Open(Config.Now.Folder); }); add(t2, "Mở trang web", Keys.None, null, always, () => Ui.Open(Here())); line(t2);
     logItem = add(t2, "Đăng xuất", Keys.None, null, always, Account);
     stores.MouseUp += (s, e) => { if (e.Button == MouseButtons.Right && stores.HitTest(e.Location).Item != null) storeMenu.DropDown.Show(stores, e.Location); };
     // Việc cần máy chủ FixNhanh thì ẩn đi khi nối thẳng bằng khoá S3
@@ -168,7 +168,7 @@ partial class KhoForm {
       if (tag != null && tag != d.Tag && !Ui.Ask(Store.Last(d.Key) + " trên kho vừa bị người khác hoặc máy khác sửa.\n\nThay bằng bản của bạn? Chọn No (Không) thì bản của bạn được lưu thành file riêng.")) {
         var dir = d.Key.Substring(0, d.Key.LastIndexOf('/') + 1); var n = Store.Last(d.Key); var x = Path.GetExtension(n); var mine = n.Substring(0, n.Length - x.Length) + " (bản của tôi)" + x; var there = await Task.Run(() => new HashSet<string>(Store.All(d.Bucket, dir, () => false).Select(i => i.Name))); d.Key = dir + (there.Contains(mine) ? Store.Another(mine, there.Contains) : mine);
       }
-      d.Sent = now; d.Job = new Job { Up = true, Bucket = d.Bucket, Key = d.Key, Local = d.File, Size = new FileInfo(d.File).Length }; Jobs.Add(new[] { d.Job });
+      d.Sent = now; d.Job = new Job { Up = true, Bucket = d.Bucket, Key = d.Key, Local = d.File, Size = new FileInfo(d.File).Length, Temp = true }; Jobs.Add(new[] { d.Job });
     } catch (ApiError e) { d.Calm = -10; if (e.Status == 401) { var t = Guard(() => { throw e; }); } } catch (IOException) { d.Calm = 0; } finally { d.Busy = false; }
   }
   /** Xoá bản tạm đã gửi xong; bản chưa gửi được thì để lại trên máy. */

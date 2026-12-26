@@ -10,15 +10,15 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("FixNhanh Kho")]
 [assembly: AssemblyDescription("Duyệt kho lưu trữ, kéo thả và tải file")]
 [assembly: AssemblyCompany("FixNhanh")]
-[assembly: AssemblyVersion("1.8.1.0")]
-[assembly: AssemblyFileVersion("1.8.1.0")]
+[assembly: AssemblyVersion("1.9.0.0")]
+[assembly: AssemblyFileVersion("1.9.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 
 namespace FixNhanh {
 static class App {
-  public const string Name = "FixNhanh Kho", Id = "FixNhanhKho", Agent = "FixNhanh-Kho/1.8", Version = "1.8.1", About = "Duyệt kho lưu trữ, kéo thả và tải file", StillOpen = "FixNhanh Kho đang mở. Hãy đóng app rồi thử lại.",
+  public const string Name = "FixNhanh Kho", Id = "FixNhanhKho", Agent = "FixNhanh-Kho/1.9", Version = "1.9.0", About = "Duyệt kho lưu trữ, kéo thả và tải file", StillOpen = "FixNhanh Kho đang mở. Hãy đóng app rồi thử lại.",
     Removing = "Gỡ FixNhanh Kho khỏi máy? File trong kho và file đã tải về vẫn được giữ.", Intro = "Duyệt kho lưu trữ, kéo thả file lên và tải file về.", Site = "ở hộp đăng nhập.", Goes = "Kho của trang: ";
-  public static readonly string[] Data = { "cau-hinh.json", "dang-gui.txt" }; public static readonly string Offline = "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại."; public static readonly bool Auto = false;
+  public static readonly string[] Data = { "cau-hinh.json", "dang-gui.txt", "viec-do.json" }; public static readonly string Offline = "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại."; public static readonly bool Auto = false;
   [DllImport("shell32.dll")] static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid id, uint f, IntPtr t, out IntPtr p);
   /** Thư mục Tải xuống của Windows, kể cả khi người dùng đã dời sang ổ khác. */
   public static string Home { get { IntPtr p; if (SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, IntPtr.Zero, out p) != 0) return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"); var s = Marshal.PtrToStringUni(p); Marshal.FreeCoTaskMem(p); return s; } }
@@ -66,7 +66,7 @@ static class Program {
     bool made;
     using (var m = new Mutex(true, Lock, out made)) {
       if (!made) { Native.PostMessage((IntPtr)0xffff, Wake, IntPtr.Zero, IntPtr.Zero); return 0; } // đang mở rồi: đưa cửa sổ đó lên
-      Config.Load(); Config.Stick(); S3.Ready(); Application.Run(new KhoForm(a.Contains("--khoi-dong"))); GC.KeepAlive(m);
+      Config.Load(); Config.Stick(); S3.Ready(); System.Net.ServicePointManager.DefaultConnectionLimit = 24; Application.Run(new KhoForm(a.Contains("--khoi-dong"))); GC.KeepAlive(m);
     }
     return 0;
   }

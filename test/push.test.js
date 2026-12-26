@@ -127,5 +127,5 @@ test('proxy S3: trang web chỉ tải về, ảnh và chữ vẫn mở được'
     assert.ok(Buffer.from(await (await cli.send(new GetObjectCommand({ Bucket: 'bao-cao', Key: 'to lớn.bin' }))).Body.transformToByteArray()).equals(huge));
     assert.equal((await fetch(`http://127.0.0.1:${port}/minio/health/live`)).status, 403);
     assert.equal((await fetch(base + 'khong-co')).status, 404);
-  } finally { execFileSync('docker', ['rm', '-f', id], { stdio: 'ignore' }); fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { execFileSync('docker', ['rm', '-f', '-v', id], { stdio: 'ignore' }); fs.rmSync(dir, { recursive: true, force: true }); }
 });
