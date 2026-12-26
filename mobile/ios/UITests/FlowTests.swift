@@ -7,6 +7,8 @@ final class FlowTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
 
+    override func tearDown() { if (testRun?.totalFailureCount ?? 0) > 0 { snap("loi-cuoi-" + (name.contains("testWeb") ? "web" : "s3")) } }
+
     private func snap(_ name: String) {
         let s = XCUIScreen.main.screenshot()
         if let d = env["THU_ANH"] { try? s.pngRepresentation.write(to: URL(fileURLWithPath: d).appendingPathComponent(name + ".png")) }
@@ -29,7 +31,11 @@ final class FlowTests: XCTestCase {
         see(any("dang-nhap"))
     }
     private func later() {
-        for n in ["Not Now", "Để sau", "Lúc khác"] { let b = app.buttons[n]; if b.waitForExistence(timeout: 1) { b.tap() } }
+        sleep(2)
+        for a in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+            let b = a.buttons.matching(NSPredicate(format: "label IN %@", ["Not Now", "Để sau", "Lúc khác", "Không phải bây giờ"])).firstMatch
+            if b.exists { b.tap(); sleep(1) }
+        }
     }
 
     func testS3() throws {

@@ -43,7 +43,8 @@ struct LoginView: View {
                     field(kind == .s3 ? "Địa chỉ, ví dụ s3-hn1-api.longvan.vn" : "Địa chỉ trang", $root, "dia-chi").keyboardType(.URL)
                     if kind == .s3 {
                         field("Access key", $user, "tai-khoan")
-                        SecureField("Secret key", text: $secret).accessibilityIdentifier("mat-khau")
+                        SecureField("Secret key", text: $secret).textContentType(.oneTimeCode) // để iPhone không hỏi lưu mật khẩu
+                            .accessibilityIdentifier("mat-khau")
                     } else {
                         field("Email", $user, "tai-khoan").keyboardType(.emailAddress).textContentType(.username)
                         SecureField("Mật khẩu", text: $secret).textContentType(.password).accessibilityIdentifier("mat-khau")
