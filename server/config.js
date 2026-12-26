@@ -33,6 +33,7 @@ export const config = {
   usageScanSeconds: Number(e.USAGE_SCAN_SECONDS || 300),
   backupSeconds: Number(e.BACKUP_SECONDS || 3600),
   mirrorSeconds: Number(e.MIRROR_SECONDS || 600),
+  updateSeconds: Number(e.UPDATE_SECONDS || 60),
   telegramApi: url(e.TELEGRAM_API || 'https://api.telegram.org'),
   ntfyUrl: url(e.NTFY_URL || 'https://ntfy.sh'),
   clamav: e.CLAMAV_HOST ? { host: e.CLAMAV_HOST, port: Number(e.CLAMAV_PORT || 3310) } : null,

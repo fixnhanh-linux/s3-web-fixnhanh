@@ -53,7 +53,7 @@ export async function startStack({ smtp = false, scan = 3600, env = {} } = {}) {
     child.stdout.on('data', (d) => (out += d)); child.stderr.on('data', (d) => (out += d));
     await wait(`${url}/healthz`);
   } catch (e) { await stop(); throw e; }
-  return { url, s3Url, mails: mail?.mails, output: () => out, stop,
+  return { url, s3Url, dir, mails: mail?.mails, output: () => out, stop,
     sql: (q, ...a) => { const db = new DatabaseSync(path.join(dir, 'app.db')); try { db.exec('PRAGMA busy_timeout=5000'); db.prepare(q).run(...a); } finally { db.close(); } } };
 }
 

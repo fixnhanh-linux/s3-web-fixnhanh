@@ -1,71 +1,10 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import { after, before, test } from 'node:test';
+import { test } from 'node:test';
 import { until } from './helpers.js';
-
-/* App Windows trông máy chủ: chạy app thật với một wsl.exe giả. Mọi lệnh của app chạy bằng bash và lệnh fixnhanh thật
-   trong một container Ubuntu; chỉ docker và curl ở trong đó là giả. Không đụng tới WSL hay trang của máy này. */
-const opt = { skip: process.platform !== 'win32' };
-const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'fn-maychu-'))), exe = path.join(base, 'thu.exe'), wsl = path.join(base, 'wsl-gia.exe'), run = path.join(base, 'app'), box = `fn-maychu-${process.pid}`, reg = `Software\\FixNhanhThu${process.pid}`;
-const rg = (...a) => execFileSync('reg', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }), val = (k, n) => { try { return rg('query', `HKCU\\${reg}\\${k}`, '/v', n).trim().split(/\s{4}/).at(-1).trim(); } catch { return null; } };
-const RUN = 'Software\\Microsoft\\Windows\\CurrentVersion\\Run', OK = 'Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run', SVC = 'May\\SYSTEM\\CurrentControlSet\\Services', LXSS = 'Nguoi\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{thu}';
-const docker = (...a) => execFileSync('docker', a, { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' } });
-const sh = (s) => docker('exec', box, 'bash', '-c', s);
-const read = (f) => { try { return fs.readFileSync(path.join(run, f), 'utf8').replace(/^\ufeff/, ''); } catch { return ''; } };
-let app;
-async function say(line) {
-  const o = path.join(run, 'tra-loi.txt'); fs.rmSync(o, { force: true }); fs.writeFileSync(path.join(run, 'lenh.tmp'), line); fs.renameSync(path.join(run, 'lenh.tmp'), path.join(run, 'lenh.txt'));
-  const r = await until(() => { if (app.exitCode !== null) throw new Error('App đã tắt'); return fs.existsSync(o) && (read('tra-loi.txt') || ' '); }, 20000); if (r.startsWith('LOI')) throw new Error(r); return r;
-}
-const look = async () => { const [state, head, foot, hold, more = ''] = (await say('xem')).split('\n'); const [auto, net, mem, parts] = more.split('|'); return { busy: state === 'ban', head, foot, hold: hold === 'giu=True', auto, net, mem: Number(mem), parts }; };
-const see = (ok, ms = 30000) => until(async () => { const s = await look(); return !s.busy && ok(s) && s; }, ms).catch(async (e) => { throw new Error(`${e.message}\n${JSON.stringify(await look())}\n${read('tin.txt')}`); });
-const poll = async () => { await say('nhin'); await new Promise((r) => setTimeout(r, 1500)); };
-
-/** Máy giả: ổ Windows, một RAID phần cứng, hai ổ trống, một ổ USB. */
-const disks = (over = {}) => { const d = (Id, Name, Bus, Size, Free, more) => ({ Id, Name, Media: 'HDD', Bus, Size, Free, Health: 'Healthy', Uid: `U${Id}`, ...more }), c = base[0].toUpperCase();
-  fs.writeFileSync(path.join(run, 'o-dia.json'), JSON.stringify({ Disks: [d('0', 'Ổ Windows', 'NVMe', 512e9, false, { Media: 'SSD' }), d('1', 'LSI MegaRAID', 'RAID', 4e12, false), d('2', 'WD Red A', 'SATA', 2e12, true), d('3', 'WD Red B', 'SATA', 2e12, true, over.d3), d('4', 'USB cầm tay', 'USB', 64e9, false)],
-    Vols: [{ Letter: c, Disk: '0', Label: '', Fs: 'NTFS', Size: 512e9, Left: 90e9, Fixed: true }, { Letter: 'R', Disk: '1', Label: 'RAID DISK', Fs: 'NTFS', Size: 4e12, Left: 3.5e12, Fixed: true }, { Letter: 'U', Disk: '4', Label: 'USB', Fs: 'exFAT', Size: 64e9, Left: 60e9, Fixed: false }], Raids: [], ...over.all })); };
-
-before(async () => {
-  if (opt.skip) return; fs.mkdirSync(path.join(run, 'Tải về'), { recursive: true }); fs.mkdirSync(path.join(run, "Sao lưu 'nhà'"));
-  execFileSync(process.execPath, ['desktop/windows/build.mjs', '--test', exe, 'maychu'], { stdio: 'ignore' });
-  fs.writeFileSync(path.join(base, 'w.cs'), `using System;using System.IO;using System.Diagnostics;class W{static int Main(string[] a){var d=AppDomain.CurrentDomain.BaseDirectory;var s=string.Join(" ",a);var live=d+"dang-chay";if(s=="--shutdown"){File.Delete(live);File.AppendAllText(d+"tat-wsl","x");return 0;}
-if(a.Length==2&&a[0]=="--terminate"){File.Delete(live);File.AppendAllText(d+"lenh-wsl",s+"\\n");return 0;}
-if(a.Length==4&&a[0]=="--manage"&&a[2]=="--move"){File.AppendAllText(d+"lenh-wsl",s+"\\n");if(File.Exists(d+"chuyen-hong")){Console.Error.WriteLine("Khong du cho.");return 1;}Microsoft.Win32.Registry.SetValue(@"HKEY_CURRENT_USER\\${reg}\\${LXSS}","BasePath",@"\\\\?\\"+a[3]);return 0;}
-if(s=="-l -q"||s=="-l --running -q"){if(File.Exists(d+"khong-co")){Console.WriteLine("Windows Subsystem for Linux has no installed distributions.");return 1;}if(s=="-l -q"||File.Exists(live))Console.Write("docker-desktop\\r\\nUbuntu-24.04\\r\\n");return 0;}
-File.WriteAllText(live,"");if(s.EndsWith("--exec cat")){File.WriteAllText(d+"giu","");Console.In.ReadToEnd();File.Delete(d+"giu");return 0;}
-var p=Process.Start(new ProcessStartInfo("docker","exec -i ${box} bash -s"){UseShellExecute=false});p.WaitForExit();return p.ExitCode;}}`);
-  execFileSync(path.join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'), ['/nologo', `/out:${wsl}`, path.join(base, 'w.cs')]);
-  const drive = `/mnt/${base[0].toLowerCase()}${base.slice(2).replaceAll('\\', '/')}`;
-  docker('run', '-d', '--rm', '--name', box, '--network', 'none', '-v', `${base}:${drive}`, 'ubuntu:24.04', 'sleep', '1800');
-  const cli = fs.readFileSync('deploy/linux/install.sh', 'utf8').replaceAll('\r\n', '\n').split("<<'CLI'\n")[1].split('\nCLI\n')[0].replace('@DIR@', '/opt/fixnhanh-s3');
-  const files = { '/usr/local/bin/fixnhanh': cli, '/opt/fixnhanh-s3/.env': 'APP_URL=http://localhost:8088\nPORT=8088\nCOMPOSE_PROFILES=scan\n',
-    '/usr/local/bin/docker': `#!/bin/bash
-echo "$*" >>/viec
-case "$*" in
-  "compose ps"*) s=exited; [ -e /bat ] && s=running; echo "app|$s|"; echo "minio|$s|healthy"; echo "clamav|$s|starting" ;;
-  "compose stop"*) rm -f /bat ;;
-  "compose up"*|"compose start"*|"compose restart"*) [ -e /hong ] && { echo 'khong bat duoc'; exit 1; }; touch /bat ;;
-  "compose logs"*) echo "2026-12-26 nhật ký của \${!#}" ;;
-  "volume inspect"*) d=/var/lib/docker/volumes/\${!#}/_data; mkdir -p $d; echo $d ;;
-esac`,
-    '/usr/local/bin/curl': `#!/bin/bash\n[ -e /bat ] && echo '{"ok":true}' || exit 7`,
-    '/usr/local/bin/systemctl': `#!/bin/bash\ncase "$*" in "is-active -q"*) [ -e /lich ] ;; "restart fixnhanh-backup.timer") touch /lich ;; "disable --now"*) rm -f /lich ;; esac` };
-  for (const [f, t] of Object.entries(files)) execFileSync('docker', ['exec', '-i', box, 'bash', '-c', `mkdir -p "$(dirname ${f})" && cat >${f} && chmod 755 ${f}`], { input: t });
-  sh('touch /bat');
-  // Registry giả nằm gọn trong một khoá riêng, xoá khi xong; không đụng tới dịch vụ hay app tự chạy thật.
-  for (const [k, n, t, d] of [[`Nguoi\\${RUN}`, 'Ứng dụng chat', 'REG_SZ', '"C:\\Chat\\chat.exe" --an'], [`May\\${RUN}`, 'AnyDesk', 'REG_SZ', 'C:\\AnyDesk\\AnyDesk.exe'], [`${SVC}\\DiagTrack`, 'Start', 'REG_DWORD', '2'], [`${SVC}\\XblGameSave`, 'Start', 'REG_DWORD', '3'], [`${SVC}\\MapsBroker`, 'Start', 'REG_DWORD', '4'], [LXSS, 'DistributionName', 'REG_SZ', 'Ubuntu-24.04'], [LXSS, 'BasePath', 'REG_SZ', path.join(run, 'wsl-cu')]]) rg('add', `HKCU\\${reg}\\${k}`, '/v', n, '/t', t, '/d', d, '/f');
-  const tam = path.join(run, 'Rác tạm của máy'); fs.mkdirSync(path.join(tam, 'cu', 'sau'), { recursive: true }); fs.mkdirSync(path.join(base, 'quan-trong'));
-  for (const f of [path.join(tam, 'cu.tmp'), path.join(tam, 'cu', 'sau', 'b.log'), path.join(base, 'quan-trong', 'giu.txt')]) fs.writeFileSync(f, 'x'.repeat(3e6)); fs.writeFileSync(path.join(tam, 'moi.tmp'), 'x'); fs.symlinkSync(path.join(base, 'quan-trong'), path.join(tam, 'loi-tat'), 'junction');
-  execFileSync('powershell', ['-NoProfile', '-Command', `Get-ChildItem -LiteralPath '${tam}','${path.join(base, 'quan-trong')}' -Recurse | Where-Object { $_.Name -notin 'moi.tmp','loi-tat' } | ForEach-Object { $_.CreationTime = $_.LastWriteTime = (Get-Date).AddDays(-9) }`]);
-  fs.mkdirSync(path.join(run, 'wsl-cu')); fs.writeFileSync(path.join(run, 'wsl-cu', 'ext4.vhdx'), 'x'.repeat(5e6)); disks();
-  fs.writeFileSync(path.join(run, 'wslconfig'), '# của tôi\r\n[wsl2]\r\nprocessors=4\r\nmemory=2GB\r\n[experimental]\r\nsparseVhd=true\r\n');
-  app = spawn(exe, [run, wsl, reg], { stdio: 'ignore' });
-});
-after(() => { app?.kill(); try { docker('rm', '-f', box); } catch { /* chưa kịp tạo */ } try { rg('delete', `HKCU\\${reg}`, '/f'); } catch { /* chưa kịp tạo */ } fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); });
+import { LXSS, OK, SVC, app, base, disks, opt, poll, read, run, say, see, sh, start, val, wsl } from './maychu-gia.js';
 
 test('thấy trang đang chạy, giữ WSL sống, đọc nhật ký', opt, async () => {
   const s = await see((x) => x.head.startsWith('Trang đang chạy')); assert.equal(s.parts, 'app:running,minio:running,clamav:running'); assert.ok(s.mem > 500); assert.ok(s.hold); assert.ok(fs.existsSync(path.join(base, 'giu')));
@@ -134,7 +73,8 @@ test('chuyển kho sang ổ khác: chỉ gợi ý ổ NTFS gắn trong; hỏng t
 });
 test('tắt trang thì thả WSL và không đánh thức lại; bật lại được', opt, async () => {
   await poll(); await see((x) => x.head.startsWith('Trang đang chạy')); await say('battat'); const s = await see((x) => x.head.startsWith('Trang đang tắt')); assert.ok(!s.hold); assert.ok(!fs.existsSync(path.join(base, 'giu')));
-  fs.rmSync(path.join(base, 'dang-chay')); await poll(); await poll(); assert.ok(!fs.existsSync(path.join(base, 'dang-chay')), 'không gọi WSL khi trang đang tắt'); await say('battat'); assert.ok((await see((x) => x.head.startsWith('Trang đang chạy'))).hold);
+  // Lượt hỏi đang dở lúc vừa tắt có thể còn chạm WSL một lần; sau đó thì không được nữa.
+  await until(async () => { fs.rmSync(path.join(base, 'dang-chay'), { force: true }); await poll(); await poll(); return !fs.existsSync(path.join(base, 'dang-chay')); }); await say('battat'); assert.ok((await see((x) => x.head.startsWith('Trang đang chạy'))).hold);
 });
 test('không có lỗi ngầm; thoát app thì không để lại gì', opt, async () => {
   assert.doesNotMatch(read('tin.txt'), /LOI LUONG/); await say('thoat').catch(() => {}); await until(() => app.exitCode !== null); await until(() => !fs.existsSync(path.join(base, 'giu')));

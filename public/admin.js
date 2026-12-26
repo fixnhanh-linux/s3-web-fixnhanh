@@ -1,6 +1,7 @@
 import { icon } from './icons.js';
 import { lead, api, btn, check, confirmDialog, copy, date, dialog, el, empty, field, form, formDialog, meter, num, options, right, secret, size, stat, table, toast, tr } from './ui.js';
 import { adminDrops } from './drops.js';
+import { updateBox } from './update.js';
 import { chart, LOG, go, state, loadConfig, refreshMe } from './app.js';
 
 const GB = 1024 ** 3;
@@ -70,11 +71,12 @@ const logRows = (l, who = true) => table(['Thời gian', ...(who ? ['Tài khoả
 /* ================= Các trang ================= */
 export const adminPages = {
   async overview() {
-    const [s, d] = await Promise.all([api('GET', '/admin/stats'), api('GET', '/admin/series')]);
+    const [s, d, up] = await Promise.all([api('GET', '/admin/stats'), api('GET', '/admin/series'), api('GET', '/admin/update').catch(() => null)]);
     const t = state.me.todo;
     const todo = [[t.signups, 'khách chờ duyệt', '/admin/users?status=pending'], [t.requests, 'yêu cầu nâng gói', '/admin/requests'], [t.reports, 'báo cáo vi phạm', '/admin/reports']].filter(([n]) => n);
     const most = Math.max(...d.plans.map((p) => p.users), 1);
     return [head('Tổng quan hệ thống', btn([icon('plus'), 'Thêm khách hàng'], createUser, 'main')),
+      up?.latest && updateBox(up),
       todo.length > 0 && el('div', { cls: 'favs' }, todo.map(([n, text, href]) => el('a', { href }, el('b', {}, `${n} ${text}`), el('span', { cls: 'mute small' }, 'Cần xử lý')))),
       el('div', { cls: 'stats' }, stat('Khách hàng', num(s.users), 'users'), stat('Mới trong 7 ngày', num(s.newUsers), 'user'), stat('Bucket', num(s.buckets), 'bucket'), stat('File', num(s.objects), 'file'), stat('Đang lưu', size(s.bytes), 'disk')),
       el('div', { cls: 'halves' }, el('div', { cls: 'panel stack' }, el('h2', {}, 'Dung lượng 30 ngày'), chart(d.days, (r) => r.bytes, size, 'Dung lượng theo ngày', 460)), el('div', { cls: 'panel stack' }, el('h2', {}, 'Đăng ký mới 30 ngày'), chart(d.days, (r) => r.users, (n) => `${num(n)} người`, 'Số đăng ký theo ngày', 460))),
@@ -226,11 +228,11 @@ export const adminPages = {
       el('p', { cls: 'mute small' }, 'Nhật ký tự xoá sau 90 ngày.')];
   },
   async system() {
-    const s = await api('GET', '/admin/system');
+    const [s, up] = await Promise.all([api('GET', '/admin/system'), api('GET', '/admin/update').catch(() => null)]);
     const m = s.minio;
     const facts = (l) => el('dl', { cls: 'facts' }, l.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
     const warn = [m && s.promised > m.total && `Đã cấp ${size(s.promised)} hạn mức nhưng ổ đĩa chỉ có ${size(m.total)}. Nếu khách dùng hết, máy chủ sẽ đầy.`, m && m.total && m.free / m.total < 0.1 && 'Ổ đĩa còn dưới 10%. Hãy thêm dung lượng sớm.', !s.mail && 'Chưa cấu hình email: khách không tự lấy lại mật khẩu được và không cần xác minh khi đăng ký.', !s.https && 'Trang chưa chạy HTTPS. Chỉ nên dùng như vậy khi thử trên máy.'].filter(Boolean);
-    return [head('Máy chủ', el('span', { cls: `tag ${m ? 'on' : 'bad'}` }, m ? 'MinIO đang chạy' : 'Không đọc được trạng thái MinIO')), warn.map((w) => el('p', { cls: 'note' }, w)),
+    return [head('Máy chủ', el('span', { cls: `tag ${m ? 'on' : 'bad'}` }, m ? 'MinIO đang chạy' : 'Không đọc được trạng thái MinIO')), warn.map((w) => el('p', { cls: 'note' }, w)), up && updateBox(up),
       m && el('div', { cls: 'panel stack' }, el('div', { cls: 'row between' }, el('h2', {}, `Ổ đĩa: đã dùng ${size(m.used)} trong ${size(m.total)}`), el('span', { cls: 'mute' }, `Còn trống ${size(m.free)}`)), meter(m.used, m.total)),
       el('div', { cls: 'halves' }, el('div', { cls: 'panel stack' }, el('h2', {}, 'Lưu trữ'), facts([['Phiên bản MinIO', m?.version || '–'], ['Đã chạy', m ? span(m.uptime) : '–'], ['Ổ đĩa tốt', m ? `${m.healthy} / ${m.drives}` : '–'], ['Địa chỉ S3', s.s3Url], ['Hạn mức đã cấp', size(s.promised)], ['Đang tải lên', num(s.uploads)]])),
         el('div', { cls: 'panel stack' }, el('h2', {}, 'Web'), facts([['Node.js', s.app.node], ['Đã chạy', span(s.app.uptime)], ['Bộ nhớ', size(s.app.memory)], ['Cơ sở dữ liệu', size(s.app.db)], ['Địa chỉ web', s.appUrl], ['Người đang đăng nhập', num(s.sessions)], ['Đo dung lượng mỗi', `${s.scanSeconds} giây`]]))),

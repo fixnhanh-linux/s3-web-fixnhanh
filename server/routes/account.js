@@ -11,6 +11,7 @@ import { alertAdmins, maskEmail } from '../alert.js';
 import { notify } from '../notify.js';
 import { deleteUser } from '../users.js';
 import { desktop, desktopStore } from '../desktop.js';
+import { latest } from '../update.js';
 
 const r = Router();
 const MIN = 60000;
@@ -133,6 +134,7 @@ r.get('/me', (req, res) => {
       signups: db.get("SELECT COUNT(*) n FROM users WHERE status='pending'").n,
       requests: db.get("SELECT COUNT(*) n FROM plan_requests WHERE status='pending'").n,
       reports: db.get("SELECT COUNT(*) n FROM reports WHERE status='open'").n,
+      updates: latest() ? 1 : 0,
     } : undefined,
     unread: db.get('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND read=0', u.id).n,
     keys: db.get('SELECT COUNT(*) n FROM keys WHERE user_id=?', u.id).n,

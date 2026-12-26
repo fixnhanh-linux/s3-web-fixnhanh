@@ -48,7 +48,7 @@ class MainForm : Form {
     board.SetBounds(0, 0, w, Ui.Px(272)); Site.Controls.Add(board); int y = Ui.Px(284);
     Func<string, string, Action, bool, Pill> make = (t, icon, a, main) => { var b = (Pill)Dlg.Btn(t, a, main); b.Icon = icon; b.AutoSize = false; b.Margin = Padding.Empty; Site.Controls.Add(b); return b; };
     open = make("Mở trang", "\uE774", () => { if (last != null) Ui.Open(last.Url); }, true); admin = make("Quản trị", "\uE7EF", () => { if (last != null) Ui.Open(last.Url + "/admin"); }, false); onoff = make("Tắt trang", "\uE7E8", Toggle, false); again = make("Khởi động lại", Skin.Again, Restart, false);
-    save = make("Sao lưu", "\uE74E", Backup, false); back = make("Khôi phục", "\uE81C", RestoreIt, false); logs = make("Nhật ký", Skin.Lines, () => { using (var f = new LogForm(distro, last)) f.ShowDialog(this); }, false); update = make("Cập nhật", Skin.Down, UpdateSite, false); name = make("Tên miền", Skin.Link, Domain, false);
+    save = make("Sao lưu", "\uE74E", Backup, false); back = make("Khôi phục", "\uE81C", RestoreIt, false); logs = make("Nhật ký", Skin.Lines, () => { using (var f = new LogForm(distro, last)) f.ShowDialog(this); }, false); update = make("Cập nhật", Skin.Down, ShowUpdate, false); name = make("Tên miền", Skin.Link, Domain, false);
     int gap = Ui.Px(10), h = Ui.Px(38), bw = (w - gap * 3) / 4; var row1 = new[] { open, admin, onoff, again }; for (int i = 0; i < 4; i++) row1[i].SetBounds(pad + i * (bw + gap), y, bw, h); int cw = (w - gap * 4) / 5; var row2 = new[] { save, back, logs, update, name }; for (int i = 0; i < 5; i++) row2[i].SetBounds(pad + i * (cw + gap), y + h + gap, cw, h); y += h * 2 + gap + Ui.Px(16);
     Func<string, Action<bool>, CheckBox> tick = (t, a) => { var c = new CheckBox { Text = t, AutoSize = true, Location = new Point(pad, y) }; c.CheckedChanged += (s, e) => { if (!filling) a(c.Checked); }; Site.Controls.Add(c); y += Ui.Px(26); return c; };
     filling = true; boot = tick("Tự chạy app khi mở máy, để trang tự lên sau khi đăng nhập Windows", v => Setup.AutoStart = v); boot.Checked = Setup.AutoStart; boot.Enabled = Setup.Installed;
@@ -56,7 +56,7 @@ class MainForm : Form {
     foot = new Label { AutoSize = false, AutoEllipsis = true, UseMnemonic = false, ForeColor = Skin.Mute, Bounds = new Rectangle(pad, y + Ui.Px(8), w, Ui.Px(22)) }; Site.Controls.Add(foot); Turn(0);
     var menu = new ContextMenuStrip { Renderer = new MenuLook() }; menu.Items.Add("Mở cửa sổ", null, (s, e) => Front()); mOpen = (ToolStripMenuItem)menu.Items.Add("Mở trang web", null, (s, e) => open.PerformClick()); mOnOff = (ToolStripMenuItem)menu.Items.Add("Tắt trang", null, (s, e) => Toggle()); menu.Items.Add(new ToolStripSeparator()); menu.Items.Add("Thoát", null, (s, e) => Leave1());
     tray = new NotifyIcon { Icon = Ui.AppIcon, Text = App.Name, ContextMenuStrip = menu, Visible = true }; tray.DoubleClick += (s, e) => Front(); tray.BalloonTipClicked += (s, e) => Front();
-    clock.Tick += (s, e) => { if (!looking && !busy && DateTime.Now >= next) Look(); if (!rebooting && !string.IsNullOrEmpty(distro)) Drives.Watch(); }; clock.Start(); Native.Awake(prefs.Awake && prefs.On); Draw();
+    clock.Tick += (s, e) => { if (!looking && !busy && DateTime.Now >= next) Look(); if (!rebooting && !string.IsNullOrEmpty(distro)) { Drives.Watch(); if (last != null && last.Site && DateTime.Now >= nextCheck) Check1(); } }; clock.Start(); Native.Awake(prefs.Awake && prefs.On); Draw();
   }
   public void Turn(int n) { for (int i = 0; i < 3; i++) { tabs[i].BackColor = i == n ? Ui.Brand : Skin.Tint; tabs[i].ForeColor = i == n ? Color.White : Skin.Ink; tabs[i].Invalidate(); } Site.Visible = n == 0; Drives.Visible = n == 1; Win.Visible = n == 2; }
   protected override void SetVisibleCore(bool v) { if (hidden && v) { hidden = false; if (!IsHandleCreated) CreateHandle(); v = false; } base.SetVisibleCore(v); }
@@ -76,7 +76,7 @@ class MainForm : Form {
     try {
       if (string.IsNullOrEmpty(distro)) { var d = await Wsl.Find(prefs.Distro); if (IsDisposed) return; distro = d; if (!string.IsNullOrEmpty(d) && d != prefs.Distro) { prefs.Distro = d; prefs.Save(); } if (string.IsNullOrEmpty(d)) { last = null; Draw(); return; } }
       if (prefs.On) { bool had = Wsl.Held; Wsl.Hold(distro); if (!had) woke = DateTime.Now; } else if (!await Wsl.Running(distro)) { last = null; Draw(); return; } // đang tắt thì đừng đánh thức WSL chỉ để hỏi
-      var s = await Wsl.Look(distro); if (IsDisposed || busy) return; if (prefs.Backup > s.Backup.Ticks) s.Backup = new DateTime(prefs.Backup); last = s;
+      var s = await Wsl.Look(distro); if (IsDisposed || busy) return; if (prefs.Backup > s.Backup.Ticks) s.Backup = new DateTime(prefs.Backup); last = s; if (s.Local) { await Publish(); if (IsDisposed || busy || rebooting) return; if (s.Want != null && prefs.On) { UpdateAll(true); return; } }
       badLocal = s.Local ? 0 : badLocal + 1; badNet = s.Local && s.Net == false ? badNet + 1 : 0; Draw(); if (!prefs.On) return;
       bool good = s.Local && s.Net != false; if (good) { if (told == false) Tip("Trang đã chạy lại bình thường."); told = true; } else if (told == true && Math.Max(badLocal, badNet) >= 2) { told = false; Tip(s.Local ? "Khách không vào được trang từ Internet." : "Trang không trả lời.", true); }
       if (!s.Site) { distro = null; return; } bool calm = (DateTime.Now - woke).TotalSeconds > Grace;
@@ -93,7 +93,7 @@ class MainForm : Form {
     else if (!prefs.On && (s == null || !s.Local)) Set(Mood.Off, "Trang đang tắt", "Bấm Bật trang để khách vào được."); else if (s == null) Set(Mood.Wait, "Đang kiểm tra...", "");
     else if (!s.Site) Set(Mood.Bad, "Không đọc được tình trạng trang", s.Error); else if (!s.Local) Set(badLocal < 3 ? Mood.Wait : Mood.Bad, badLocal < 3 ? "Trang đang khởi động" : "Trang không trả lời", badLocal < 3 ? "Thường mất khoảng một phút sau khi bật máy." : "App sẽ tự bật lại. Nếu vẫn lỗi, bấm Nhật ký để xem.");
     else if (s.Net == false) Set(Mood.Warn, "Trang chạy, nhưng Internet chưa vào được", s.Url + " không trả lời. Kiểm tra mạng của máy."); else if (s.Net == null) Set(Mood.Good, "Trang đang chạy trên máy này", s.Url + " (chưa nối tên miền)"); else Set(Mood.Good, "Trang đang chạy, khách vào được", s.Url);
-    bool live = s != null && s.Local; foreach (var b in new[] { open, admin }) b.Enabled = live; onoff.Text = mOnOff.Text = prefs.On || live ? "Tắt trang" : "Bật trang"; onoff.Enabled = mOnOff.Enabled = found && !busy; again.Enabled = update.Enabled = name.Enabled = back.Enabled = found && !busy && prefs.On; save.Enabled = found && !busy && live; logs.Enabled = found && s != null && s.Site; mOpen.Enabled = live; onoff.Invalidate();
+    bool live = s != null && s.Local; foreach (var b in new[] { open, admin }) b.Enabled = live; onoff.Text = mOnOff.Text = prefs.On || live ? "Tắt trang" : "Bật trang"; onoff.Enabled = mOnOff.Enabled = found && !busy; again.Enabled = update.Enabled = name.Enabled = back.Enabled = found && !busy && prefs.On; save.Enabled = found && !busy && live; logs.Enabled = found && s != null && s.Site; mOpen.Enabled = live; onoff.Invalidate(); bool hot = HasNew; update.Text = hot ? "Có bản " + fresh.Version : "Cập nhật"; update.BackColor = hot ? Ui.Brand : Skin.Tint; update.ForeColor = hot ? Color.White : Skin.Ink; update.Invalidate();
     filling = true; daily.Enabled = found && !busy && s != null && s.Site; if (s != null && s.Site) daily.Checked = s.Auto; filling = false; board.Invalidate(); var t = App.Name + ": " + board.Head; tray.Text = t.Length > 63 ? t.Substring(0, 60) + "..." : t;
   }
   /** Chạy một việc, khoá các nút trong lúc đó, dòng mới nhất hiện ở chân cửa sổ. done: câu báo khi xong. */
@@ -117,9 +117,50 @@ class MainForm : Form {
   public async void UpdateSite() {
     var f = AskFile(this); if (f == null) return; var p = Wsl.PathOf(f); if (p == null) { Ui.Error("Hãy chép file cài vào ổ của máy này trước."); return; } if (!Genuine(f)) { Ui.Error("Đây không phải file cài FixNhanh S3. Hãy chọn fixnhanh-install.sh tải từ kho của bạn."); return; }
     if (!Ui.Ask("Cập nhật trang bằng file này?\n\n" + f + "\n\nTài khoản và dữ liệu giữ nguyên. Chỉ dùng file bạn tự tải từ kho của mình.")) return;
-    // setsid: cắt khỏi cửa sổ lệnh ẩn, để file cài dùng luôn thông tin cũ thay vì ngồi chờ người gõ. Đang dùng tên miền thì giữ tên miền.
-    await Do("Đang cập nhật...", Here + "t=; grep -q '^COMPOSE_PROFILES=.*tunnel' .env || t=--no-tunnel\nsetsid -w bash " + Wsl.Quote(p) + " $t", 3600, "Đã cập nhật trang.");
+    await Do("Đang cập nhật...", Installer(p), 3600, "Đã cập nhật trang.");
   }
+  static string Installer(string p) {
+    // setsid: cắt khỏi cửa sổ lệnh ẩn, để file cài dùng luôn thông tin cũ thay vì ngồi chờ người gõ. Đang dùng tên miền thì giữ tên miền.
+    return Here + "t=; grep -q '^COMPOSE_PROFILES=.*tunnel' .env || t=--no-tunnel\nsetsid -w bash " + Wsl.Quote(p) + " $t";
+  }
+  /* ---- Tự hỏi bản mới, báo lên web Quản trị, và cài khi được bấm ở app hoặc ở web ---- */
+  Release fresh; string checkError, sent; DateTime nextCheck = DateTime.MinValue; bool checking, updating;
+  public Release Fresh { get { return fresh; } } public string CheckError { get { return checkError; } }
+  bool NewSite { get { return fresh != null && fresh.Site != null && last != null && last.Site && Updates.Newer(fresh.Version, last.Web); } } bool NewApp { get { return fresh != null && fresh.App != null && Updates.Newer(fresh.Version, App.Version); } }
+  public bool HasNew { get { return NewSite || NewApp; } } public string SiteVersion { get { return last == null || last.Web == "0.0" ? "cũ" : last.Web; } }
+  async void Check1() { await Check(); }
+  public async Task Check() {
+    if (checking) return; checking = true; nextCheck = DateTime.Now.AddMinutes(30); var key = Config.Unseal(prefs.Key);
+    try { fresh = await Task.Run(() => Updates.Latest(key)); checkError = null; } catch (Exception e) { checkError = e.Message; } finally { checking = false; }
+    if (IsDisposed) return; if (HasNew && prefs.Told != fresh.Version) { prefs.Told = fresh.Version; prefs.Save(); Tip("Có bản cập nhật " + fresh.Version + ". Bấm nút Có bản " + fresh.Version + " trong app, hoặc cập nhật trên web Quản trị."); } if (!busy) Draw(); if (last != null && last.Local) await Publish();
+  }
+  static string Dict(params string[] kv) { var d = new Dictionary<string, string>(); for (int i = 0; i < kv.Length; i += 2) d[kv[i]] = kv[i + 1]; return Updates.Json(d); }
+  /** Ghi tin bản mới vào dữ liệu của web để trang Quản trị báo. Chỉ ghi khi có thay đổi. */
+  async Task Publish() {
+    if (fresh == null || string.IsNullOrEmpty(distro)) return; var t = Updates.Json(new Dictionary<string, object> { { "version", fresh.Version }, { "web", fresh.Site == null ? "0" : fresh.Version }, { "app", fresh.App == null ? "0" : fresh.Version }, { "have", App.Version }, { "notes", fresh.Notes } }); if (t == sent) return;
+    if ((await Wsl.Bash(distro, Put("ban-moi.json", t) + (sent == null && !updating ? " && docker compose exec -T app rm -f data/cap-nhat/trang-thai.json" : ""), 40)).Ok) sent = t;
+  }
+  static string Put(string file, string text) { return Here + "echo " + Convert.ToBase64String(Encoding.UTF8.GetBytes(text)) + " | base64 -d | docker compose exec -T app sh -c 'mkdir -p data/cap-nhat && cat >data/cap-nhat/tam && mv data/cap-nhat/tam data/cap-nhat/" + file + "'"; }
+  Task State(string state, string text) { return Wsl.Bash(distro, Put("trang-thai.json", Dict("state", state, "text", text)), 40); }
+  public static Func<Form, UpdateForm, string> AskUpdate = (o, f) => { using (f) { f.ShowDialog(o); return f.Choice; } };
+  public async void ShowUpdate() { if (busy || rebooting) return; if (fresh == null) await Check(); if (IsDisposed || busy) return; var c = AskUpdate(this, new UpdateForm(this)); if (c == "tai") UpdateAll(false); else if (c == "file") UpdateSite(); }
+  public void SetKey(string k) { prefs.Key = k == "" ? "" : Config.Seal(k); prefs.Save(); fresh = null; }
+  public async void UpdateAll(bool web) {
+    if (busy || rebooting || updating || Drives.Busy || Win.Busy || string.IsNullOrEmpty(distro)) return; updating = rebooting = busy = true; string bad = null, cur = null; bool self = false; foot.ForeColor = Skin.Mute; foot.Text = "Đang hỏi bản mới..."; Draw();
+    try {
+      if (web) await Wsl.Bash(distro, Here + "docker compose exec -T app rm -f data/cap-nhat/yeu-cau", 40); while (checking) await Task.Delay(100); await Check(); if (IsDisposed) return; if (checkError != null) { bad = checkError; return; }
+      bool site = NewSite, app = NewApp && Updates.CanReplace(); if (!site && !app) { if (NewApp) bad = "App đang chạy thử nên không tự thay được. Hãy cài app trước."; else foot.Text = "Đang ở bản mới nhất."; return; }
+      var r = fresh; var v = r.Version; string fs = null, fa = null; foot.Text = "Đang tải bản " + v + "..."; await State("lam", "Đang tải bản " + v + "."); var key = Config.Unseal(prefs.Key);
+      try { if (site) fs = await Task.Run(() => Updates.Get(r.Site, key, "fixnhanh-install.sh")); if (app) fa = await Task.Run(() => Updates.Get(r.App, key, "FixNhanhMayChu.exe")); if (site && !Genuine(fs)) throw new Exception("File cài tải về không đúng."); } catch (Exception e) { bad = e.Message; } if (IsDisposed || bad != null) return;
+      if (site) { await State("lam", "Đang cài bản " + v + ". Trang sẽ ngắt khoảng một phút."); busy = false; if (!await Do("Đang cập nhật...", Installer(Wsl.PathOf(fs)), 3600, web ? null : "")) { bad = foot.Text; return; } busy = true; if (last != null) last.Web = v; }
+      if (app) { await State("lam", "Đang thay app FixNhanh Máy Chủ."); try { Updates.Launch(fa); self = true; } catch (Exception e) { bad = "Chưa thay được app: " + e.Message; return; } }
+      cur = v;
+    } finally {
+      updating = rebooting = busy = false; next = DateTime.MinValue;
+      if (self) { leaving = true; Close(); Application.Exit(); } else if (!IsDisposed) { if (cur != null) { foot.Text = "Đã cập nhật lên " + cur + "."; Tip(foot.Text); } if (bad != null) { foot.ForeColor = Board.Of(Mood.Bad); foot.Text = bad; Tip("Chưa cập nhật được. " + bad, true); } Draw(); Settle(bad); }
+    }
+  }
+  async void Settle(string bad) { if (bad != null) await State("loi", bad); else await Wsl.Bash(distro, Here + "docker compose exec -T app rm -f data/cap-nhat/trang-thai.json", 40); }
   public async void RestoreIt() {
     var f = AskBackup(this); if (f == null) return; var p = Wsl.PathOf(f); if (p == null) { Ui.Error("Hãy chép bản sao lưu vào ổ của máy này trước."); return; } if (!Sure(this, f)) return;
     if (await Do("Đang khôi phục...", "fixnhanh restore " + Wsl.Quote(p) + " --yes", 6 * 3600, "Đã khôi phục bản sao lưu.")) Tip("Đã khôi phục. Đăng nhập bằng mật khẩu của lúc sao lưu.");

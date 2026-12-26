@@ -27,6 +27,7 @@ import push from './routes/push.js';
 import partner from './routes/partner.js';
 import photos, { inbox } from './routes/photos.js';
 import { sendProfile } from './iphone.js';
+import update, { startUpdates } from './update.js';
 
 if (config.adminEmail && config.adminPassword && !db.get("SELECT 1 FROM users WHERE role='admin'")) {
   const plan = db.get('SELECT id FROM plans ORDER BY quota_bytes DESC LIMIT 1');
@@ -62,7 +63,7 @@ api.use((req, res, next) => {
   res.status(503).json({ error: 'Trang đang bảo trì. Vui lòng quay lại sau.' });
 });
 // buckets chặn mọi request chưa đăng nhập nên phải đứng sau các nhóm có phần công khai.
-api.use(account, shares, drops, extras, photos, keys, manage, admin, push, stores, remotes, buckets);
+api.use(account, shares, drops, extras, photos, keys, manage, admin, push, update, stores, remotes, buckets);
 api.use((_req, res) => res.status(404).json({ error: 'Không tìm thấy.' }));
 app.use('/anh', inbox);
 app.use('/api/partner', partner);
@@ -104,6 +105,7 @@ const server = app.listen(config.port, (err) => {
   startWorker();
   startMirrors(config.mirrorSeconds);
   startPushes(config.backupSeconds);
+  startUpdates(config.updateSeconds);
   const boot = () => startDrops().catch((e) => { console.error('drops', e.message); setTimeout(boot, 10000).unref(); });
   boot();
 });

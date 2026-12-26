@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 namespace FixNhanh {
 /** Lựa chọn của người dùng, giữ qua các lần mở. */
 class Prefs {
-  public bool On = true, Awake = true; public string Distro = "", Folder = ""; public long Backup = 0; // lần sao lưu gần nhất bấm trong app, tính theo Ticks
+  public bool On = true, Awake = true; public string Distro = "", Folder = ""; public string Key = "", Told = ""; public long Backup = 0; // lần sao lưu gần nhất bấm trong app, tính theo Ticks
   static string File1 { get { return Path.Combine(Config.Dir, "may-chu.json"); } }
   public static Prefs Load() { return Config.Read<Prefs>(File1) ?? new Prefs(); }
   public void Save() { Config.Write(File1, this); }
@@ -18,7 +18,7 @@ class Prefs {
 class Part { public string Id, State, Health; }
 /** Ảnh chụp tình trạng máy chủ tại một thời điểm. */
 class Status {
-  public bool Site, Local, Tunnel, Auto; public bool? Net; public string Url = "", Error; public DateTime Backup; public long MemUsed, MemAll, DiskUsed, DiskAll; public readonly List<Part> Parts = new List<Part>();
+  public bool Site, Local, Tunnel, Auto; public bool? Net; public string Url = "", Error, Web = "0.0", Want; public DateTime Backup; public long MemUsed, MemAll, DiskUsed, DiskAll; public readonly List<Part> Parts = new List<Part>();
   public bool Up(string id) { var p = Parts.FirstOrDefault(x => x.Id == id); return p != null && p.State == "running"; }
   public bool Public { get { return Url.StartsWith("https://"); } }
 }
@@ -62,6 +62,8 @@ cd ""$(sed -n 's/^cd ""\(.*\)"" ||.*/\1/p' /usr/local/bin/fixnhanh | head -1)"" 
 g() { sed -n ""s/^$1=//p"" .env | tail -1 | tr -d '\r'; }
 echo ""url=$(g APP_URL)""
 case "",$(g COMPOSE_PROFILES),"" in *,tunnel,*) echo tunnel=1 ;; esac
+echo ""web=$(sed -n 's/.*""version"" *: *""\([0-9.]*\)"".*/\1/p' server/version.json 2>/dev/null)""
+docker compose exec -T app sh -c 'cd data/cap-nhat 2>/dev/null && touch song && cat yeu-cau 2>/dev/null' 2>/dev/null | head -1 | sed 's/^/want=/'; echo
 docker compose ps -a --format '{{.Service}}|{{.State}}|{{.Health}}' 2>/dev/null | sed 's/^/part=/'
 curl -fsS -m 5 ""http://127.0.0.1:$(p=$(g PORT); echo ""${p:-8088}"")/healthz"" 2>/dev/null | grep -q '""ok"":true' && echo local=1
 free -m | awk '/^Mem/{print ""mem="" $3 ""|"" $2}'
@@ -75,7 +77,7 @@ echo site=1";
     foreach (var x in r.Text.Split('\n')) {
       int i = x.IndexOf('='); if (i < 1) continue; var v = x.Substring(i + 1).Trim();
       switch (x.Substring(0, i)) {
-        case "site": s.Site = true; break; case "url": s.Url = v; break; case "tunnel": s.Tunnel = true; break; case "local": s.Local = true; break; case "auto": s.Auto = true; break;
+        case "site": s.Site = true; break; case "url": s.Url = v; break; case "tunnel": s.Tunnel = true; break; case "local": s.Local = true; break; case "web": if (v != "") s.Web = v; break; case "want": if (v != "") s.Want = v; break; case "auto": s.Auto = true; break;
         case "part": var p = v.Split('|'); if (p.Length == 3) s.Parts.Add(new Part { Id = p[0], State = p[1], Health = p[2] }); break;
         case "mem": var m = two(v); s.MemUsed = m[0]; s.MemAll = m[1]; break; case "disk": var d = two(v); s.DiskUsed = d[0]; s.DiskAll = d[1]; break;
         case "backup": long t; if (long.TryParse(v, out t)) s.Backup = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(t).ToLocalTime(); break;
