@@ -9,13 +9,13 @@ using System.Windows.Forms;
 [assembly: AssemblyProduct("FixNhanh Máy Chủ")]
 [assembly: AssemblyDescription("Bật tắt và trông trang S3 chạy trong WSL")]
 [assembly: AssemblyCompany("FixNhanh")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.7.2", FrameworkDisplayName = ".NET Framework 4.7.2")]
 
 namespace FixNhanh {
 static class App {
-  public const string Name = "FixNhanh Máy Chủ", Id = "FixNhanhMayChu", Agent = "FixNhanh-MayChu/1.4", Version = "1.4", About = "Bật tắt và trông trang S3 chạy trong WSL", StillOpen = "FixNhanh Máy Chủ đang mở. Hãy thoát app ở biểu tượng cạnh đồng hồ rồi thử lại.",
+  public const string Name = "FixNhanh Máy Chủ", Id = "FixNhanhMayChu", Agent = "FixNhanh-MayChu/1.5", Version = "1.5", About = "Bật tắt và trông trang S3 chạy trong WSL", StillOpen = "FixNhanh Máy Chủ đang mở. Hãy thoát app ở biểu tượng cạnh đồng hồ rồi thử lại.",
     Removing = "Gỡ FixNhanh Máy Chủ? Trang S3 và dữ liệu trong WSL vẫn được giữ, nhưng trang có thể tự tắt vì không còn app giữ cho chạy.", Intro = "Xem trang S3 còn chạy không, bật tắt, sao lưu, giữ trang chạy khi không mở cửa sổ Ubuntu, làm nhẹ Windows, xem ổ đĩa và RAID, theo dõi, khám lỗi. Cài trên máy đang chạy trang.", Site = "", Goes = "";
   public static readonly string[] Data = { "cau-hinh.json", "may-chu.json", "theo-doi.json" }; public static readonly string Offline = "Không kết nối được."; public static readonly bool Auto = true;
   public static string Home { get { return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments); } }

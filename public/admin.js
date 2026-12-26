@@ -1,6 +1,7 @@
 import { icon } from './icons.js';
 import { lead, api, btn, check, confirmDialog, copy, date, dialog, el, empty, field, form, formDialog, meter, num, options, right, secret, size, stat, table, toast, tr } from './ui.js';
 import { adminDrops } from './drops.js';
+import { machineBox } from './machine.js';
 import { updateBox } from './update.js';
 import { chart, LOG, go, state, loadConfig, refreshMe } from './app.js';
 
@@ -216,6 +217,8 @@ export const adminPages = {
     return [head('Báo về điện thoại', btn('Gửi tin thử', async () => { await api('POST', '/admin/push/test'); toast('Đã gửi, hãy xem điện thoại'); }, '', { disabled: !ready })),
       p.error && el('p', { cls: 'note err' }, `Lần gửi gần nhất bị lỗi (${date(p.error.at)}). ${p.error.message}`),
       el('div', { cls: 'halves' }, tele, nt),
+      el('div', { cls: 'panel stack' }, el('div', { cls: 'row between' }, el('h2', {}, 'Báo cáo hằng ngày'), btn('Gửi thử ngay', async () => { await api('POST', '/admin/push/report/send'); toast('Đã gửi, hãy xem điện thoại'); }, 'sm', { disabled: !ready })), el('p', { cls: 'mute' }, 'Mỗi ngày một tin: khách mới, dung lượng, việc đang chờ, trang có bị ngắt không, sao lưu và ổ đĩa.'),
+        form([check('Gửi mỗi ngày', 'on', p.report.on, ready ? '' : 'Nối Telegram hoặc ntfy ở trên thì tin mới gửi đi được.'), field('Lúc (giờ Việt Nam)', 'hour', { tag: 'select', options: options(Array.from({ length: 24 }, (_, i) => [i, `${String(i).padStart(2, '0')}:00`]), p.report.hour) })], 'Lưu', async (v) => { await api('PUT', '/admin/push/report', { on: !!v.on, hour: Number(v.hour) }); await again('Đã lưu'); })),
       el('div', { cls: 'panel stack' }, el('h2', {}, 'Báo khi có'), form(p.events.map((e) => check(e.label, e.id, e.on)), 'Lưu', async (v) => { await api('PUT', '/admin/push/events', { on: Object.keys(v) }); await again('Đã lưu'); }),
         el('p', { cls: 'mute small' }, 'Email khách được che bớt trước khi gửi ra ngoài. Nhiều tin đến cùng lúc được gộp làm một.'))];
   },
@@ -241,11 +244,11 @@ export const adminPages = {
       el('div', { cls: 'panel stack' }, el('h2', {}, 'Tạo RAID, chuyển kho sang ổ khác'), el('p', {}, free >= 2 ? `Máy đang có ${free} ổ trống, tạo RAID được.` : `Muốn tạo RAID cần từ 2 ổ trống, máy đang có ${free}.`), el('p', { cls: 'mute' }, 'Việc này làm trên máy chủ: mở app FixNhanh Máy Chủ, mục Ổ đĩa, RAID. Windows phải hỏi quyền quản trị ngay tại máy, nên web chỉ xem được.'))];
   },
   async system() {
-    const [s, up] = await Promise.all([api('GET', '/admin/system'), api('GET', '/admin/update').catch(() => null)]);
+    const [s, up, mc] = await Promise.all([api('GET', '/admin/system'), api('GET', '/admin/update').catch(() => null), api('GET', '/admin/machine').catch(() => null)]);
     const m = s.minio;
     const facts = (l) => el('dl', { cls: 'facts' }, l.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
     const warn = [m && s.promised > m.total && `Đã cấp ${size(s.promised)} hạn mức nhưng ổ đĩa chỉ có ${size(m.total)}. Nếu khách dùng hết, máy chủ sẽ đầy.`, m && m.total && m.free / m.total < 0.1 && 'Ổ đĩa còn dưới 10%. Hãy thêm dung lượng sớm.', !s.mail && 'Chưa cấu hình email: khách không tự lấy lại mật khẩu được và không cần xác minh khi đăng ký.', !s.https && 'Trang chưa chạy HTTPS. Chỉ nên dùng như vậy khi thử trên máy.'].filter(Boolean);
-    return [head('Máy chủ', el('span', { cls: `tag ${m ? 'on' : 'bad'}` }, m ? 'MinIO đang chạy' : 'Không đọc được trạng thái MinIO')), warn.map((w) => el('p', { cls: 'note' }, w)), up && updateBox(up),
+    return [head('Máy chủ', el('span', { cls: `tag ${m ? 'on' : 'bad'}` }, m ? 'MinIO đang chạy' : 'Không đọc được trạng thái MinIO')), warn.map((w) => el('p', { cls: 'note' }, w)), up && updateBox(up), mc && machineBox(mc),
       m && el('div', { cls: 'panel stack' }, el('div', { cls: 'row between' }, el('h2', {}, `Ổ đĩa: đã dùng ${size(m.used)} trong ${size(m.total)}`), el('span', { cls: 'mute' }, `Còn trống ${size(m.free)}`)), meter(m.used, m.total)),
       el('div', { cls: 'halves' }, el('div', { cls: 'panel stack' }, el('h2', {}, 'Lưu trữ'), facts([['Phiên bản MinIO', m?.version || '–'], ['Đã chạy', m ? span(m.uptime) : '–'], ['Ổ đĩa tốt', m ? `${m.healthy} / ${m.drives}` : '–'], ['Địa chỉ S3', s.s3Url], ['Hạn mức đã cấp', size(s.promised)], ['Đang tải lên', num(s.uploads)]])),
         el('div', { cls: 'panel stack' }, el('h2', {}, 'Web'), facts([['Node.js', s.app.node], ['Đã chạy', span(s.app.uptime)], ['Bộ nhớ', size(s.app.memory)], ['Cơ sở dữ liệu', size(s.app.db)], ['Địa chỉ web', s.appUrl], ['Người đang đăng nhập', num(s.sessions)], ['Đo dung lượng mỗi', `${s.scanSeconds} giây`]]))),

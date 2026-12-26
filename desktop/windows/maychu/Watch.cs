@@ -60,7 +60,7 @@ class Strip : Control {
 }
 /** Thẻ Theo dõi. */
 class WatchPage : Page {
-  readonly Chart cpu, mem, net; readonly Strip strip; readonly Label sum; readonly ListView parts, gaps; readonly Meter1 meter = new Meter1(); readonly Timer clock = new Timer { Interval = 2000 }; readonly History h; bool asking; DateTime next = DateTime.MinValue;
+  readonly Chart cpu, mem, net; readonly Strip strip; readonly Label sum; readonly ListView parts, gaps; readonly Meter1 meter = new Meter1(); public Meter1 Meter { get { return meter; } } readonly Timer clock = new Timer { Interval = 2000 }; readonly History h; bool asking; DateTime next = DateTime.MinValue;
   static readonly Dictionary<string, string> Names = new Dictionary<string, string> { { "app", "Trang web" }, { "minio", "Kho lưu file" }, { "tunnel", "Nối Internet" }, { "proxy", "Cổng nhận file" }, { "clamav", "Quét virus" } };
   public string Sum { get { return sum.Text; } } public string Now { get { return cpu.Value + "|" + mem.Value + "|" + net.Value; } }
   public WatchPage(MainForm m, int w, int tall, History history) : base(m, w, tall) {

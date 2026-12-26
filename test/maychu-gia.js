@@ -48,7 +48,7 @@ before(async () => {
 if(a.Length==2&&a[0]=="--terminate"){File.Delete(live);File.AppendAllText(d+"lenh-wsl",s+"\\n");return 0;}
 if(a.Length==4&&a[0]=="--manage"&&a[2]=="--move"){File.AppendAllText(d+"lenh-wsl",s+"\\n");if(File.Exists(d+"chuyen-hong")){Console.Error.WriteLine("Khong du cho.");return 1;}Microsoft.Win32.Registry.SetValue(@"HKEY_CURRENT_USER\\${reg}\\${LXSS}","BasePath",@"\\\\?\\"+a[3]);return 0;}
 if(s=="-l -q"||s=="-l --running -q"){if(File.Exists(d+"khong-co")){Console.WriteLine("Windows Subsystem for Linux has no installed distributions.");return 1;}if(s=="-l -q"||File.Exists(live))Console.Write("docker-desktop\\r\\nUbuntu-24.04\\r\\n");return 0;}
-File.WriteAllText(live,"");if(s.EndsWith("--exec cat")){File.WriteAllText(d+"giu","");Console.In.ReadToEnd();File.Delete(d+"giu");return 0;}
+try{File.WriteAllText(live,"");}catch(IOException){}if(s.EndsWith("--exec cat")){File.WriteAllText(d+"giu","");Console.In.ReadToEnd();File.Delete(d+"giu");return 0;}
 var p=Process.Start(new ProcessStartInfo("docker","exec -i ${box} bash -s"){UseShellExecute=false});p.WaitForExit();return p.ExitCode;}}`);
   execFileSync(path.join(process.env.WINDIR, 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'), ['/nologo', `/out:${wsl}`, path.join(base, 'w.cs')]);
   const drive = `/mnt/${base[0].toLowerCase()}${base.slice(2).replaceAll('\\', '/')}`;

@@ -63,10 +63,34 @@ class MainForm : Form {
   /** Báo ở góc màn hình, và ra chuông, Telegram hoặc ntfy nếu trang còn chạy. */
   public void Alarm(string t) { Tip(t, true); Tell("Máy chủ cần xem", t); }
   async void Tell(string title, string body) { if (string.IsNullOrEmpty(distro) || last == null || !last.Local) return; try { await Aide.Ask(distro, "bao", Dict("title", title, "body", body), 90); } catch (Exception) { } } // trang bản cũ chưa có lệnh này thì chỉ báo ở máy
+  /** Số liệu cho trang Quản trị xem từ xa. */
+  async Task Live(Status s) {
+    var m = Tune.Memory(); Func<DateTime, long> ms = t => t == DateTime.MinValue ? 0 : (long)(t.ToUniversalTime() - new DateTime(1970, 1, 1)).TotalMilliseconds; var j = new Dictionary<string, object> { { "cpu", Math.Round(Seen.Meter.Cpu) }, { "mem", m }, { "down", (long)Seen.Meter.Down }, { "up", (long)Seen.Meter.Up }, { "net", s.Net != false }, { "backup", ms(s.Backup) }, { "auto", s.Auto }, { "hour", prefs.At }, { "keep", prefs.Keep }, { "twin", prefs.Copy ? prefs.CopyTo : "" },
+      { "days", history.Days.OrderBy(x => x.Key).Skip(Math.Max(0, history.Days.Count - 30)).Select(x => new Dictionary<string, object> { { "day", x.Key }, { "up", x.Value[0] }, { "down", x.Value[1] } }).ToList() }, { "gaps", history.Gaps.AsEnumerable().Reverse().Take(20).Select(g => new Dictionary<string, object> { { "from", g.From }, { "to", g.To }, { "why", g.Why } }).ToList() }, { "copies", Saves.Copies.Take(60).Select(c => new Dictionary<string, object> { { "at", ms(c.At) }, { "size", c.Size }, { "where", c.Where } }).ToList() } };
+    await Wsl.Bash(distro, Put("may.json", Updates.Json(j)), 40);
+  }
+  public void CopiesSeen() { next = DateTime.MinValue; }
+  /* ---- Việc bấm từ web Quản trị. Chỉ nhận đúng tên việc trong danh sách, không nhận câu lệnh ---- */
+  bool jobbing;
+  async Task Mark(string id, string job, string state, string text) { for (int i = 0; i < 20; i++) { if (IsDisposed || (await Wsl.Bash(distro, Put("viec-xong.json", Dict("id", id, "job", job, "state", state, "text", text)), 40)).Ok) return; await Task.Delay(3000); } }
+  async void RunJob(string raw) {
+    if (jobbing || busy || rebooting || updating || Drives.Busy || Win.Busy || Saves.Busy || Saves.Copying || Tools.Busy) return; jobbing = true; try {
+      Dictionary<string, object> j = null; try { j = new System.Web.Script.Serialization.JavaScriptSerializer().DeserializeObject(raw) as Dictionary<string, object>; } catch (ArgumentException) { } catch (InvalidOperationException) { } if (!(await Wsl.Bash(distro, Here + "docker compose exec -T app rm -f data/cap-nhat/viec", 40)).Ok || j == null || IsDisposed) return;
+      string id = Aide.Str(j, "id"), job = Aide.Str(j, "job"); if (!System.Text.RegularExpressions.Regex.IsMatch(id, "^[0-9a-f]{16}$") || !new[] { "saoluu", "khoidong", "kham", "don", "lich" }.Contains(job)) return; string bad = null, ok = "Xong.";
+      if (busy || rebooting) { await Mark(id, job, "loi", "Máy chủ vừa bận việc khác. Hãy bấm lại."); return; }
+      if (job == "saoluu") { await Mark(id, job, "lam", "Trang tạm dừng trong lúc chép."); history.Skip(); if (await Do("Web yêu cầu sao lưu...", "fixnhanh backup", 6 * 3600, null)) { ok = "Đã sao lưu, bản lưu nằm trên máy chủ."; Saves.Load1(); Saves.Twin(true); } else bad = foot.Text; }
+      else if (job == "khoidong") { await Mark(id, job, "lam", "Trang tự hiện lại sau khoảng một phút."); history.Skip(); if (await Do("Web yêu cầu khởi động lại...", "fixnhanh restart", 400, null)) ok = "Đã khởi động lại."; else bad = foot.Text; }
+      else if (job == "lich") {
+        object on, hour, keep; bool want = j.TryGetValue("on", out on) && on is bool && (bool)on; int k = j.TryGetValue("keep", out keep) && keep is int ? (int)keep : 0; var h = j.TryGetValue("hour", out hour) ? hour as string ?? "" : ""; if (want && (!System.Text.RegularExpressions.Regex.IsMatch(h, "^([01][0-9]|2[0-3]):00$") || k < 1 || k > 999)) bad = "Lịch không hợp lệ."; else { if (want) { prefs.At = h; prefs.Keep = k; prefs.Save(); }
+          if (await Do("Web yêu cầu đổi lịch sao lưu...", want ? "fixnhanh auto on " + prefs.At + " " + prefs.Keep : "fixnhanh auto off", 60, null)) { if (last != null) last.Auto = want; Saves.Remind(); ok = want ? "Tự sao lưu lúc " + prefs.At + " mỗi ngày, giữ " + prefs.Keep + " bản." : "Đã tắt lịch sao lưu."; } else bad = foot.Text; } }
+      else { await Mark(id, job, "lam", ""); try { if (job == "don") ok = await Tools.CleanNow(); else { await Tools.CheckNow(); if (!(await Wsl.Bash(distro, Put("kham.json", Updates.Json(new Dictionary<string, object> { { "list", Tools.Findings } })), 40)).Ok) throw new Exception("Không gửi được kết quả lên web."); ok = Tools.Foot; } } catch (Exception e) { bad = e.Message; } }
+      if (IsDisposed) return; await Mark(id, job, bad == null ? "xong" : "loi", bad ?? ok);
+    } finally { jobbing = false; next = DateTime.MinValue; }
+  }
   string diskJson, diskSent;
   void DisksSeen(DiskMap m, string home, Vol v, long size) {
     Func<string, object, KeyValuePair<string, object>> kv = (k, x) => new KeyValuePair<string, object>(k, x); Func<KeyValuePair<string, object>[], Dictionary<string, object>> o = l => l.ToDictionary(x => x.Key, x => x.Value);
-    diskJson = Updates.Json(o(new[] { kv("home", home ?? ""), kv("used", size), kv("disks", m.Disks.Select(d => o(new[] { kv("name", d.Name), kv("type", (d.Media == "Unspecified" ? "" : d.Media + " ") + d.Bus), kv("size", d.Size), kv("letters", d.Letters), kv("state", DiskPage.State(d.Health)), kv("bad", d.Bad), kv("use", DiskPage.Use(d)), kv("store", v != null && v.Disk != "" && v.Disk == d.Id) })).ToList()),
+    Saves.Load1(); diskJson = Updates.Json(o(new[] { kv("home", home ?? ""), kv("used", size), kv("disks", m.Disks.Select(d => o(new[] { kv("name", d.Name), kv("type", (d.Media == "Unspecified" ? "" : d.Media + " ") + d.Bus), kv("size", d.Size), kv("letters", d.Letters), kv("state", DiskPage.State(d.Health)), kv("bad", d.Bad), kv("use", DiskPage.Use(d)), kv("store", v != null && v.Disk != "" && v.Disk == d.Id) })).ToList()),
       kv("raids", m.Raids.Select(r => o(new[] { kv("name", r.Name), kv("level", Disks.LevelName(r.Level)), kv("size", r.Size), kv("letters", r.Letters), kv("count", r.Uids.Count), kv("bad", r.Bad), kv("busy", r.Op.Replace(" ", "").Contains("InService")) })).ToList()), kv("vols", m.Vols.Where(x => x.Size > 0).Select(x => o(new[] { kv("letter", x.Letter), kv("label", x.Label), kv("size", x.Size), kv("left", x.Left), kv("store", v == x) })).ToList()) }));
   }
   protected override void SetVisibleCore(bool v) { if (hidden && v) { hidden = false; if (!IsHandleCreated) CreateHandle(); v = false; } base.SetVisibleCore(v); }
@@ -77,7 +101,7 @@ class MainForm : Form {
     clock.Stop(); tray.Visible = false; Native.Awake(false); Wsl.Release(); base.OnFormClosing(e);
   }
   bool prefs_hint;
-  void Leave1() { if (busy || rebooting || Win.Busy || Drives.Busy || Saves.Busy || Saves.Copying || Tools.Busy) { Ui.Error("Đang làm dở việc khác. Hãy chờ xong rồi thoát."); return; } if (prefs.On && !Ui.Ask("Thoát app thì trang có thể tự tắt sau ít phút, vì không còn gì giữ WSL chạy. Vẫn thoát?")) return; leaving = true; Close(); Application.Exit(); }
+  void Leave1() { if (busy || rebooting || jobbing || Win.Busy || Drives.Busy || Saves.Busy || Saves.Copying || Tools.Busy) { Ui.Error("Đang làm dở việc khác. Hãy chờ xong rồi thoát."); return; } if (prefs.On && !Ui.Ask("Thoát app thì trang có thể tự tắt sau ít phút, vì không còn gì giữ WSL chạy. Vẫn thoát?")) return; leaving = true; Close(); Application.Exit(); }
   void Tip(string t, bool bad = false) { if (Ui.Test != null) { Ui.Test("BAO " + t); return; } tray.ShowBalloonTip(6000, App.Name, t, bad ? ToolTipIcon.Warning : ToolTipIcon.Info); }
 
   /** Xem tình trạng, và tự sửa khi trang hỏng dù người dùng muốn nó chạy. */
@@ -86,14 +110,14 @@ class MainForm : Form {
     try {
       if (string.IsNullOrEmpty(distro)) { var d = await Wsl.Find(prefs.Distro); if (IsDisposed) return; distro = d; if (!string.IsNullOrEmpty(d) && d != prefs.Distro) { prefs.Distro = d; prefs.Save(); } if (string.IsNullOrEmpty(d)) { last = null; Draw(); return; } }
       if (prefs.On) { bool had = Wsl.Held; Wsl.Hold(distro); if (!had) woke = DateTime.Now; } else if (!await Wsl.Running(distro)) { last = null; Draw(); return; } // đang tắt thì đừng đánh thức WSL chỉ để hỏi
-      var s = await Wsl.Look(distro); if (IsDisposed || busy) return; if (prefs.Backup > s.Backup.Ticks) s.Backup = new DateTime(prefs.Backup); last = s; if (s.Local) { await Publish(); if (diskJson != null && diskJson != diskSent) { var dj = diskJson; if ((await Wsl.Bash(distro, Put("o-dia.json", dj), 40)).Ok) diskSent = dj; } if (IsDisposed || busy || rebooting) return; if (s.Want != null && prefs.On) { UpdateAll(true); return; } }
+      var s = await Wsl.Look(distro); if (IsDisposed || busy) return; if (prefs.Backup > s.Backup.Ticks) s.Backup = new DateTime(prefs.Backup); last = s; if (s.Local) { await Publish(); if (diskJson != null && diskJson != diskSent) { var dj = diskJson; if ((await Wsl.Bash(distro, Put("o-dia.json", dj), 40)).Ok) diskSent = dj; } if (IsDisposed || busy || rebooting) return; if (s.Want != null && prefs.On) { UpdateAll(true); return; } if (s.Job != null && prefs.On && !jobbing) { RunJob(s.Job); return; } }
       badLocal = s.Local ? 0 : badLocal + 1; badNet = s.Local && s.Net == false ? badNet + 1 : 0; Draw(); if (!prefs.On) { history.Skip(); return; }
-      bool fine = s.Local && s.Net != false; var gap = history.Mark(fine ? true : Math.Max(badLocal, badNet) >= 2 ? (bool?)false : null, s.Local ? "Mất đường ra Internet" : "Trang không trả lời"); if (Seen.Visible) Seen.Draw(); if (gap != null && gap.To - gap.From >= 60) Tell("Trang đã chạy lại", "Trang vừa bị ngắt " + Page.Long(gap.To - gap.From) + " từ " + Page.Unix(gap.From).ToString("HH:mm") + ". Lý do: " + gap.Why.ToLowerInvariant() + ".");
+      bool fine = s.Local && s.Net != false; var gap = history.Mark(fine ? true : Math.Max(badLocal, badNet) >= 2 ? (bool?)false : null, s.Local ? "Mất đường ra Internet" : "Trang không trả lời"); if (Seen.Visible) Seen.Draw(); if (s.Local) { await Live(s); if (IsDisposed || busy) return; } if (gap != null && gap.To - gap.From >= 60) Tell("Trang đã chạy lại", "Trang vừa bị ngắt " + Page.Long(gap.To - gap.From) + " từ " + Page.Unix(gap.From).ToString("HH:mm") + ". Lý do: " + gap.Why.ToLowerInvariant() + ".");
       bool good = s.Local && s.Net != false; if (good) { if (told == false) Tip("Trang đã chạy lại bình thường."); told = true; } else if (told == true && Math.Max(badLocal, badNet) >= 2) { told = false; Tip(s.Local ? "Khách không vào được trang từ Internet." : "Trang không trả lời.", true); }
       if (!s.Site) { distro = null; return; } bool calm = (DateTime.Now - woke).TotalSeconds > Grace;
       if (badLocal >= 3 && calm && (DateTime.Now - healed).TotalMinutes > 5) { healed = DateTime.Now; await Do("Trang không trả lời, đang tự bật lại...", "fixnhanh start", 300, null); }
       else if (badNet >= 3 && calm && s.Tunnel && (DateTime.Now - fixedNet).TotalMinutes > 10 && System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable()) { fixedNet = DateTime.Now; await Do("Mất đường ra Internet, đang nối lại...", Here + "docker compose up -d && docker compose restart proxy tunnel", 180, null); }
-    } finally { looking = false; if (!IsDisposed) next = DateTime.Now.AddSeconds(last != null && last.Local && last.Net != false ? Visible ? 20 : 60 : 8); }
+    } finally { looking = false; if (!IsDisposed) next = DateTime.Now.AddSeconds(last != null && last.Local && last.Net != false ? Visible ? 20 : 30 : 8); }
   }
   /** WSL vừa bật thì Docker cần thời gian, chưa vội coi là hỏng. */ public static int Grace = 90;
   public const string Here = "cd \"$(sed -n 's/^cd \"\\(.*\\)\" ||.*/\\1/p' /usr/local/bin/fixnhanh | head -1)\" || return 1\n";
@@ -155,7 +179,11 @@ class MainForm : Form {
   static string Put(string file, string text) { return Here + "echo " + Convert.ToBase64String(Encoding.UTF8.GetBytes(text)) + " | base64 -d | docker compose exec -T app sh -c 'mkdir -p data/cap-nhat && cat >data/cap-nhat/tam && mv data/cap-nhat/tam data/cap-nhat/" + file + "'"; }
   Task State(string state, string text) { return Wsl.Bash(distro, Put("trang-thai.json", Dict("state", state, "text", text)), 40); }
   public static Func<Form, UpdateForm, string> AskUpdate = (o, f) => { using (f) { f.ShowDialog(o); return f.Choice; } };
-  public async void ShowUpdate() { if (busy || rebooting) return; if (fresh == null) await Check(); if (IsDisposed || busy) return; var c = AskUpdate(this, new UpdateForm(this)); if (c == "tai") UpdateAll(false); else if (c == "file") UpdateSite(); }
+  bool showing;
+  /** Bấm nút là hỏi lại GitHub ngay, không dùng kết quả của lần hỏi trước. */
+  public async void ShowUpdate() {
+    if (busy || rebooting || showing) return; showing = true; foot.ForeColor = Skin.Mute; foot.Text = "Đang hỏi GitHub..."; try { while (checking) await Task.Delay(100); await Check(); } finally { showing = false; } if (IsDisposed || busy) return; foot.Text = ""; var c = AskUpdate(this, new UpdateForm(this)); if (c == "tai") UpdateAll(false); else if (c == "file") UpdateSite();
+  }
   public void SetKey(string k) { prefs.Key = k == "" ? "" : Config.Seal(k); prefs.Save(); fresh = null; }
   public async void UpdateAll(bool web) {
     if (busy || rebooting || updating || Drives.Busy || Win.Busy || Saves.Busy || Saves.Copying || Tools.Busy || string.IsNullOrEmpty(distro)) return; updating = rebooting = busy = true; history.Skip(); string bad = null, cur = null; bool self = false; foot.ForeColor = Skin.Mute; foot.Text = "Đang hỏi bản mới..."; Draw();

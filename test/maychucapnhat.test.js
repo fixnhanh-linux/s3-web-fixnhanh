@@ -20,7 +20,8 @@ test('bản mới: web bấm thì app tải và cài, không gửi mã cho máy 
 });
 test('bản mới: bấm trong app, cài lỗi thì nói rõ; cài xong thì tự thay app và thoát', opt, async () => {
   hub.tag = 'may-chu-98.2'; const good = hub.files['fixnhanh-install.sh'].replace('98.1', '98.2'); hub.files['fixnhanh-install.sh'] = good.replace('exit 0', "echo '[LOI] Het cho trong' >&2; exit 1").replace(/echo '\{.*\n/, ''); fs.writeFileSync(path.join(run, 'da-cai'), '');
-  await say('hoimoi'); await until(async () => (await fresh()).startsWith('98.2')); await poll(); await see((x) => x.head.startsWith('Trang đang chạy')); await say(`ve ${path.join(base, 'moi.png')}`); await say('bancap'); await until(() => web('trang-thai.json').includes('Het cho trong')); assert.match(read('tin.txt'), /HOI Có bản 98\.2\. Đang dùng: trang 98\.1/); assert.doesNotMatch(read('tin.txt'), /THAY/);
+  assert.ok((await fresh()).startsWith('98.1')); await poll(); // không hỏi trước: chính nút Cập nhật phải tự hỏi lại
+  await see((x) => x.head.startsWith('Trang đang chạy')); await say(`ve ${path.join(base, 'moi.png')}`); await say('bancap'); await until(() => web('trang-thai.json').includes('Het cho trong')); assert.match(read('tin.txt'), /HOI Có bản 98\.2\. Đang dùng: trang 98\.1/); assert.doesNotMatch(read('tin.txt'), /THAY/);
   if (process.env.HINH) { fs.copyFileSync(path.join(run, 'capnhat.png'), path.join(process.env.HINH, 'capnhat.png')); fs.copyFileSync(path.join(base, 'moi.png'), path.join(process.env.HINH, 'moi.png')); }
   assert.doesNotMatch(read('tin.txt'), /LOI LUONG/); hub.files['fixnhanh-install.sh'] = good; await see(() => true); await say('bancap'); await until(() => app.exitCode !== null, 30000); assert.match(read('tin.txt'), /THAY APP-MOI/); assert.match(sh(`cat ${VER}`), /98\.2/); await until(() => !fs.existsSync(path.join(base, 'giu')));
   start(); await see((x) => x.head.startsWith('Trang đang chạy'));

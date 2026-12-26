@@ -3,6 +3,7 @@ import { db, log, setSetting, settings } from '../db.js';
 import { requireAdmin } from '../auth.js';
 import { EVENTS, channels, lastError, offEvents, sendNow, telegram } from '../alert.js';
 import { config } from '../config.js';
+import { report, reportSetting, setReport } from '../report.js';
 import { fail, hit, randomToken } from '../util.js';
 
 /* Quản trị: nối Telegram / ntfy để nhận báo tin trên điện thoại. */
@@ -15,6 +16,7 @@ r.get('/admin/push', (_req, res) => {
   res.json({
     telegram: s.tg_token ? { bot: s.tg_bot, who: s.tg_chat ? s.tg_who : null, link: s.tg_chat ? null : `https://t.me/${s.tg_bot}?start=${s.tg_code}`, code: s.tg_chat ? null : s.tg_code } : null,
     ntfy: s.ntfy_topic ? { topic: s.ntfy_topic, url: `${config.ntfyUrl}/${s.ntfy_topic}` } : null,
+    report: reportSetting(),
     events: Object.entries(EVENTS).map(([id, label]) => ({ id, label, on: !offEvents().includes(id) })), error: channels().some((c) => c.name === lastError?.name) ? lastError : null,
   });
 });
@@ -55,4 +57,9 @@ r.put('/admin/push/events', (req, res) => {
   log(req, req.user.id, 'admin.settings', 'Loại tin báo');
   res.json({ ok: true });
 });
+r.put('/admin/push/report', (req, res) => {
+  const { on, hour } = req.body; if (typeof on !== 'boolean' || !Number.isInteger(hour) || hour < 0 || hour > 23) fail(400, 'Giờ không hợp lệ.');
+  setReport(on, hour); log(req, req.user.id, 'admin.settings', on ? `Báo cáo hằng ngày lúc ${hour} giờ` : 'Tắt báo cáo hằng ngày'); res.json({ ok: true });
+});
+r.post('/admin/push/report/send', async (req, res) => { busy(req); await sendNow(report()); res.json({ ok: true }); });
 export default r;
