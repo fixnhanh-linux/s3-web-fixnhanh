@@ -174,6 +174,7 @@ class S3 {
   /* ---- Headers, thẻ và quyền của từng file ---- */
   static readonly string[] Plain = { "content-type", "cache-control", "content-disposition", "content-encoding", "content-language" }; const string Own = "x-amz-meta-";
   static Dictionary<string, string> Texts(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) && v is Dictionary<string, object> ? ((Dictionary<string, object>)v).ToDictionary(x => x.Key.Trim().ToLowerInvariant(), x => ((x.Value as string) ?? "").Trim()) : new Dictionary<string, string>(); }
+  static readonly string[] Wire = { "content-length", "content-type", "connection", "keep-alive", "transfer-encoding", "accept-ranges", "vary", "etag" }; // nói về lượt hỏi, không nói về kho
   Dictionary<string, object> Labels(string b, string k) {
     var heads = new Dictionary<string, object>(); var meta = new Dictionary<string, object>(); var rest = new Dictionary<string, object>(); string tag = "";
     Send("HEAD", b, k, null, null, null, r => { tag = (r.Headers["ETag"] ?? "").Trim('"'); foreach (var n in r.Headers.AllKeys) { var l = n.ToLowerInvariant(); var v = r.Headers[n]; if (Plain.Contains(l)) heads[l] = v; else if (l.StartsWith(Own)) meta[l.Substring(Own.Length)] = v; else if (l == "content-length" || l == "last-modified" || l == "etag" || l == "expires" || l == "x-amz-version-id" || l == "x-amz-storage-class" || l == "x-amz-website-redirect-location" || l.StartsWith("x-amz-server-side-encryption")) rest[l] = v; } });
@@ -194,7 +195,7 @@ class S3 {
     try { if (!Kids(Xml("PUT", b, k, null, null, h), "ETag").Any()) throw new ApiError("Chưa chắc headers đã được lưu. Hãy bấm Làm mới để xem lại.", 500); } catch (S3Error e) { if (e.Status == 412) throw new ApiError("File vừa được sửa ở nơi khác. Hãy mở lại rồi thử lại.", 409); throw; }
   }
   void Retag(string b, string k, List<KeyValuePair<string, string>> l) {
-    if (l.Count > 10) throw new ApiError("Mỗi file có tối đa 10 thẻ.", 400); if (l.Select(x => x.Key).Distinct().Count() != l.Count) throw new ApiError("Có hai thẻ trùng tên.", 400); if (l.Any(x => x.Key == "" || x.Key.Length > 128 || x.Value.Length > 256)) throw new ApiError("Tên thẻ dài từ 1 đến 128 ký tự, giá trị tối đa 256 ký tự.", 400);
+    if (l.Count > (k == null ? 50 : 10)) throw new ApiError(k == null ? "Mỗi kho có tối đa 50 thẻ." : "Mỗi file có tối đa 10 thẻ.", 400); if (l.Select(x => x.Key).Distinct().Count() != l.Count) throw new ApiError("Có hai thẻ trùng tên.", 400); if (l.Any(x => x.Key == "" || x.Key.Length > 128 || x.Value.Length > 256)) throw new ApiError("Tên thẻ dài từ 1 đến 128 ký tự, giá trị tối đa 256 ký tự.", 400);
     if (l.Any(x => !Regex.IsMatch(x.Key + x.Value, @"^[\p{L}\p{M}\p{N} +\-=._:/@]*$"))) throw new ApiError("Thẻ chỉ gồm chữ, số, dấu cách và các dấu + - = . _ : / @", 400); if (l.Count == 0) try { Send("DELETE", b, k, Q("tagging", ""), null, null, r => { }); return; } catch (S3Error e) { if (e.Code != "AccessDenied") throw; } // khoá chỉ được sửa thẻ thì lưu danh sách trống
     var body = Encoding.UTF8.GetBytes("<Tagging xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><TagSet>" + string.Concat(l.Select(x => "<Tag><Key>" + Safe(x.Key) + "</Key><Value>" + Safe(x.Value) + "</Value></Tag>")) + "</TagSet></Tagging>"); string md; using (var m = MD5.Create()) md = Convert.ToBase64String(m.ComputeHash(body));
     Send("PUT", b, k, Q("tagging", ""), body, new Dictionary<string, string> { { "content-md5", md }, { "content-type", "application/xml" } }, r => { });
@@ -285,9 +286,9 @@ class S3 {
       case "GET url": return D("url", Give(b, qv("key"), qv("inline") == "1", int.Parse(qv("expires") ?? "3600"), qv("version")));
       case "GET info": return Head(b, qv("key"));
       case "GET stats": return Stats(b);
-      case "GET headers": return Labels(b, qv("key"));
+      case "GET headers": if (string.IsNullOrEmpty(qv("key"))) { var raw = new Dictionary<string, object>(); Send("HEAD", b, null, null, null, null, r => { foreach (var n in r.Headers.AllKeys) if (!Wire.Contains(n.ToLowerInvariant())) raw[n.ToLowerInvariant()] = r.Headers[n]; }); return D("fixed", raw); } return Labels(b, qv("key"));
       case "POST headers": Relabel(b, dv("key"), dv("etag"), Texts(d, "headers"), Texts(d, "meta")); return ok;
-      case "GET tags": return Kids(Kids(Xml("GET", b, qv("key"), Q("tagging", "")), "TagSet").FirstOrDefault(), "Tag").Select(x => (object)D("key", Val(x, "Key"), "value", Val(x, "Value"))).ToArray();
+      case "GET tags": if (string.IsNullOrEmpty(qv("key"))) try { return Kids(Kids(Xml("GET", b, null, Q("tagging", "")), "TagSet").FirstOrDefault(), "Tag").Select(x => (object)D("key", Val(x, "Key"), "value", Val(x, "Value"))).ToArray(); } catch (S3Error e) { if (e.Code == "NoSuchTagSet" || e.Code == "NoSuchTagSetError") return new object[0]; throw; } return Kids(Kids(Xml("GET", b, qv("key"), Q("tagging", "")), "TagSet").FirstOrDefault(), "Tag").Select(x => (object)D("key", Val(x, "Key"), "value", Val(x, "Value"))).ToArray();
       case "POST tags": Retag(b, dv("key"), ((IList)d["tags"]).Cast<Dictionary<string, object>>().Select(x => new KeyValuePair<string, string>(((string)x["key"]).Trim(), ((string)x["value"]).Trim())).ToList()); return ok;
       case "GET acl": if (string.IsNullOrEmpty(qv("key"))) return StoreRights(b); return Grants(b, qv("key")).Select(g => (object)D("who", g.Who, "kind", g.Kind, "right", g.Right, "owner", g.Owner)).ToArray();
       case "POST acl": Send("PUT", b, dv("key"), Q("acl", ""), null, new Dictionary<string, string> { { "x-amz-acl", true.Equals(d["public"]) ? "public-read" : "private" } }, r => { }); return ok;
