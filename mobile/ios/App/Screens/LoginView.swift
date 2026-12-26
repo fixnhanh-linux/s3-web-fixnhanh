@@ -17,7 +17,7 @@ struct LoginView: View {
     @State private var busy = false
     @State private var error = ""
     /// Trang đã đăng nhập lần trước, hoặc trang điền sẵn khi dựng app.
-    private static var home: String { UserDefaults.standard.string(forKey: "trang") ?? Bundle.main.object(forInfoDictionaryKey: "ServerURL") as? String ?? "" }
+    private static var home: String { Updates.site }
 
     init(again: Account? = nil, closable: Bool = false) {
         self.again = again
@@ -29,7 +29,7 @@ struct LoginView: View {
             Form {
                 Section {
                     VStack(spacing: 8) {
-                        Image("Logo").resizable().frame(width: 76, height: 76).background(Color.brand, in: RoundedRectangle(cornerRadius: 18))
+                        Image("Logo").resizable().frame(width: 62, height: 62).padding(9).background(Color.brand, in: RoundedRectangle(cornerRadius: 18))
                         Text("FixNhanh S3").font(.title2.bold())
                     }.frame(maxWidth: .infinity)
                 }.listRowBackground(Color.clear)

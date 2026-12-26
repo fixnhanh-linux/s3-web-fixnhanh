@@ -31,6 +31,16 @@ final class S3Tests: XCTestCase {
         XCTAssertEqual(Node.parse(Data("  \n<?xml version=\"1.0\"?><A><B>x</B></A>".utf8))?["B"], "x")
     }
 
+    func testUpdate() {
+        XCTAssertTrue(Updates.newer("2.10", than: "2.9"))
+        XCTAssertFalse(Updates.newer("2.0", than: "2.0"))
+        func at(_ v: String, _ u: String) -> Updates.News? { Updates.read(Data("{\"apps\":[{\"versions\":[{\"version\":\"\(v)\",\"downloadURL\":\"\(u)\",\"localizedDescription\":\"x\"}]}]}".utf8), mine: "2.0") }
+        XCTAssertEqual(at("2.1", "https://kho.vn/a.ipa")?.version, "2.1")
+        XCTAssertNil(at("2.0", "https://kho.vn/a.ipa"))
+        XCTAssertNil(at("2.1", "http://kho.vn/a.ipa"))
+        XCTAssertNil(Updates.read(Data("<html>".utf8), mine: "2.0"))
+    }
+
     func testSafe() {
         XCTAssertNoThrow(try Net.safe(URL(string: "https://kho.vn/a")))
         XCTAssertNoThrow(try Net.safe(URL(string: "http://192.168.1.2:9000/a")))

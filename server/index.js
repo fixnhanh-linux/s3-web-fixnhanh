@@ -12,6 +12,7 @@ import account from './routes/account.js';
 import manage from './routes/manage.js';
 import drops from './routes/drops.js';
 import { sendDesktop } from './desktop.js';
+import { sendIpa, sendSource } from './ipa.js';
 import { startDrops, stopDrops } from './drops.js';
 import buckets from './routes/buckets.js';
 import keys from './routes/keys.js';
@@ -74,6 +75,8 @@ app.get('/icon.svg', (_req, res) => {
   res.set('Cache-Control', 'no-cache').type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${c.main}"/><g stroke-width="10" stroke-linecap="round" fill="none"><path d="M23 18H50" stroke="#fff"/><path d="M18.5 32H38" stroke="${c.mark}"/><path d="M14 46H22" stroke="#fff"/></g></svg>`);
 });
 app.get('/tai/iphone.mobileconfig', sendProfile);
+app.get('/tai/iphone.json', sendSource);
+app.get('/tai/fixnhanh-s3.ipa', sendIpa);
 app.get('/tai/:file', sendDesktop);
 app.get(/^\/w\/./, sendSite);
 app.use(express.static(path.join(ROOT, 'public'), { index: false }));

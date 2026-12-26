@@ -50,7 +50,8 @@ jobs:
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           xcrun simctl boot "$ID"; xcrun simctl bootstatus "$ID" -b
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-          xcodebuild test -quiet -project FixNhanhS3.xcodeproj -scheme FixNhanhS3 -destination "id=$ID" -derivedDataPath build/sim -parallel-testing-enabled NO "SERVER_URL=$SERVER_URL"
+          set -o pipefail
+          xcodebuild test -project FixNhanhS3.xcodeproj -scheme FixNhanhS3 -destination "id=$ID" -derivedDataPath build/sim -parallel-testing-enabled NO "SERVER_URL=$SERVER_URL" 2>&1 | tee build/anh/nhat-ky.txt | grep -E "error:|Test Case .*(passed|failed|skipped)|\*\* "
       - name: Dựng .ipa chưa ký
         run: |
           xcodebuild build -quiet -project FixNhanhS3.xcodeproj -scheme FixNhanhS3 -configuration Release -sdk iphoneos -destination generic/platform=iOS -derivedDataPath build/may CODE_SIGNING_ALLOWED=NO "SERVER_URL=$SERVER_URL"

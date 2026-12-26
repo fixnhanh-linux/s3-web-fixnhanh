@@ -3,7 +3,9 @@ import SwiftUI
 struct AccountView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var transfers: Transfers
+    @EnvironmentObject var updates: Updates
     @State private var add = false
+    @State private var asked = false
     @State private var out: Account?
 
     var body: some View {
@@ -23,7 +25,10 @@ struct AccountView: View {
                 Button { add = true } label: { Label("Thêm kho", systemImage: "plus") }
             }
             if let a = store.current { Section { Button("Đăng xuất \(a.title)", role: .destructive) { out = a }.accessibilityIdentifier("dang-xuat") } }
-            Section { HStack { Text("Phiên bản"); Spacer(); Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "").foregroundColor(.secondary) } }
+            Section {
+                HStack { Text("Phiên bản"); Spacer(); Text(Updates.mine).foregroundColor(.secondary) }
+                Button { Task { await updates.check(now: true); asked = true } } label: { HStack { Text("Kiểm tra bản mới"); Spacer(); if updates.busy { ProgressView() } } }.disabled(updates.busy)
+            } footer: { if asked, updates.news == nil { Text("Chưa thấy bản mới.") } }
         }
         .navigationTitle("Tài khoản")
         .sheet(isPresented: $add) { LoginView(closable: true) }

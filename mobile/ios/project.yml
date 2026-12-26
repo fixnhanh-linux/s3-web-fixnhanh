@@ -30,6 +30,7 @@ targets:
         # File tải về hiện trong ứng dụng Tệp, mục Trên iPhone.
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
+        LSApplicationQueriesSchemes: [sidestore, altstore]
         # App tự chặn HTTP ngoài mạng nội bộ, xem Net.safe.
         NSAppTransportSecurity: { NSAllowsArbitraryLoads: true }
         NSLocalNetworkUsageDescription: Để mở kho lưu trữ đặt trong mạng nội bộ của bạn.

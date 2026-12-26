@@ -12,10 +12,10 @@ final class FlowTests: XCTestCase {
         if let d = env["THU_ANH"] { try? s.pngRepresentation.write(to: URL(fileURLWithPath: d).appendingPathComponent(name + ".png")) }
     }
     private func any(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
-    private func see(_ e: XCUIElement, _ secs: Double = 20) { if !e.waitForExistence(timeout: secs) { snap("loi"); XCTFail("Không thấy \(e)\n\(app.debugDescription)") } }
+    private func see(_ e: XCUIElement, _ secs: Double = 20) { if !e.waitForExistence(timeout: secs) { snap("loi-" + (name.contains("testWeb") ? "web" : "s3")); XCTFail("Không thấy \(e)\n\(app.debugDescription)") } }
     private func tap(_ e: XCUIElement) { see(e); e.tap() }
     /// waitForNonExistence chỉ có trên Xcode mới, nên tự viết để dựng được ở mọi bản.
-    private func gone(_ e: XCUIElement) -> Bool { for _ in 0..<50 { if !e.exists { return true }; usleep(200_000) }; return false }
+    private func gone(_ e: XCUIElement) -> Bool { for _ in 0..<75 { if !e.exists { return true }; usleep(200_000) }; return false }
     private func type(_ id: String, _ text: String) { let e = any(id); tap(e); e.typeText(text) }
     private func tab(_ name: String) { tap(app.tabBars.buttons[name]) }
 

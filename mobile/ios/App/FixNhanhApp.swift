@@ -3,6 +3,7 @@ import SwiftUI
 @main struct FixNhanhApp: App {
     @StateObject private var store = Store()
     @StateObject private var transfers = Transfers()
+    @StateObject private var updates = Updates()
     @State private var splash = true
 
     var body: some Scene {
@@ -12,9 +13,15 @@ import SwiftUI
                 if splash { Splash().transition(.opacity).zIndex(1) }
             }
                 .task {
-                    try? await Task.sleep(nanoseconds: 1_300_000_000)
+                    var wait: UInt64 = 1_300_000_000
+                    #if DEBUG
+                    if Debug.clean { wait = 8_000_000_000 } // đủ lâu để bài thử nhìn thấy
+                    #endif
+                    try? await Task.sleep(nanoseconds: wait)
                     withAnimation(.easeOut(duration: 0.35)) { splash = false }
                 }
+                .modifier(UpdateAlert(updates: updates))
+                .environmentObject(updates)
                 .environmentObject(store)
                 .environmentObject(transfers)
                 .tint(.brand)
