@@ -57,6 +57,8 @@ var p=Process.Start(new ProcessStartInfo("docker","exec -i ${box} bash -s"){UseS
   const files = { '/usr/local/bin/fixnhanh': cli, '/opt/fixnhanh-s3/.env': 'APP_URL=http://localhost:8088\nPORT=8088\nCOMPOSE_PROFILES=scan\n',
     '/usr/local/bin/docker': `#!/bin/bash
 echo "$*" >>/viec
+k=running; [ -e /khac-tat ] && k=exited; n=running; [ -e /noi-tat ] && n=exited
+case "$*" in "ps -a --format"*) echo 'C|s3-fixnhanh-app-1|running|Up 2 hours (healthy)|127.0.0.1:8088->8088/tcp'; echo "C|web-khac|$k|Up 3 days|0.0.0.0:8080->80/tcp, [::]:8080->80/tcp"; exit 0 ;; "stop web-khac") touch /khac-tat; exit 0 ;; "start web-khac") rm -f /khac-tat; exit 0 ;; "compose stop tunnel") touch /noi-tat; exit 0 ;; *"up -d proxy tunnel"|"compose restart proxy tunnel") rm -f /noi-tat; exit 0 ;; "compose ps -aq tunnel") echo cf; exit 0 ;; "inspect -f"*" cf") echo "$n|172.18.0.9 |2026-12-26T01:00:00Z"; exit 0 ;; "logs --tail 400 cf") echo "INF Registered tunnel connection connIndex=0 location=sin01"; exit 0 ;; *"cloudflared --version") echo "cloudflared version 2026.12.2 (built)"; exit 0 ;; run*validate*) exit 0 ;; esac
 if [ "$1" = ps ]; then [ -e /opt/nhip/package.json ] && echo abc; exit 0; fi
 if [ "$1" = inspect ]; then echo /opt/nhip; exit 0; fi
 if [ "$PWD" = /opt/nhip ]; then case "$*" in
@@ -64,7 +66,7 @@ if [ "$PWD" = /opt/nhip ]; then case "$*" in
   *"scripts/backup.js"*) echo 'Đã sao lưu: /app/data/backups/app-tay-1.db' ;; "compose cp"*) echo 'SQLite format 3' >"\${!#}" ;; "compose logs"*) echo 'nhật ký nhịp' ;;
   *NOI-XONG*) cat >/noi; echo NOI-XONG ;; *"SELECT COUNT"*) printf 'users=12\nvps=5\nerror=1\ntopups=2\ntickets=0\n'; [ ! -e /noi ] || echo 's3=https://s3.thu' ;; esac; exit 0; fi
 case "$*" in
-  "compose ps"*) s=exited; [ -e /bat ] && s=running; echo "app|$s|"; echo "minio|$s|healthy"; echo "clamav|$s|starting" ;;
+  "compose ps"*) s=exited; [ -e /bat ] && s=running; echo "app|$s|"; echo "minio|$s|healthy"; echo "clamav|$s|starting"; [ ! -e /noi ] || echo "tunnel|$n|" ;;
   "compose stop"*) rm -f /bat ;;
   "compose up"*|"compose start"*|"compose restart"*) [ -e /hong ] && { echo 'khong bat duoc'; exit 1; }; touch /bat ;;
   "compose logs"*) echo "2026-12-26 nhật ký của \${!#}" ;;
@@ -85,11 +87,12 @@ case "$1" in
   chongpha) d='"blocks":[],'; [ -e /chan ] && d='"blocks":[{"ip":"203.0.113.9","until":0,"why":"Quản trị viên chặn","auto":0,"times":1,"at":1}],'; printf '{"ok":true,"live":{"at":%s000,"rate":{"web":1500,"s3":20},"ips":3,"attack":null,"tight":false,"top":[{"ip":"203.0.113.9","cc":"VN","rate":900,"bad":12,"s3":0,"total":2000,"bytes":1,"path":"GET /api/config","ua":"curl","last":1,"local":false,"mine":false,"blocked":false},{"ip":"192.168.1.5","cc":"","rate":3,"bad":0,"s3":0,"total":9,"bytes":1,"path":"GET /","ua":"","last":1,"local":true,"mine":false,"blocked":false}]},"mode":"block","tight":0,%s"attacks":[],"events":[{"at":1766700000000,"kind":"chan","ip":"198.51.100.7","text":"160 lượt bị từ chối trong một phút, chặn 15 phút"}]}\n' "$(date +%s)" "$d" ;;
   chan) touch /chan; echo '{"ok":true,"ip":"x"}' ;;
   bochan) rm -f /chan; echo '{"ok":true,"ip":"x"}' ;;
+  thumail) cat >/thu; grep -q sai-mk /thu && echo '{"ok":false,"error":"Sai tài khoản hoặc mật khẩu email."}' || echo '{"ok":true}' ;;
   siet|chedo) echo '{"ok":true}' ;;
   kham) echo '{"ok":true,"db":true,"now":1,"mail":false,"admins":1,"no2fa":1}' ;;
 esac`,
     '/opt/fixnhanh-s3/server/version.json': '{ "version": "1.0" }\n',
-    '/usr/local/bin/curl': `#!/bin/bash\ncase "$*" in *:3010/*) f=/nhip ;; *) f=/bat ;; esac; [ -e $f ] && echo '{"ok":true}' || exit 7`,
+    '/usr/local/bin/curl': `#!/bin/bash\ncase "$*" in *:20241/*) echo '{"status":200,"readyConnections":4}'; exit 0 ;; *:3010/*) f=/nhip ;; *) f=/bat ;; esac; [ -e $f ] && echo '{"ok":true}' || exit 7`,
     '/usr/local/bin/systemctl': `#!/bin/bash\ncase "$*" in "is-active -q"*) [ -e /lich ] ;; "restart fixnhanh-backup.timer") touch /lich ;; "disable --now"*) rm -f /lich ;; esac` };
   for (const [f, t] of Object.entries(files)) execFileSync('docker', ['exec', '-i', box, 'bash', '-c', `mkdir -p "$(dirname ${f})" && cat >${f} && chmod 755 ${f}`], { input: t });
   sh('touch /bat');

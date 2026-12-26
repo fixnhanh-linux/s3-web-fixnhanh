@@ -69,6 +69,8 @@ services:
     profiles: [tunnel]
     restart: unless-stopped
     volumes: ["./deploy/Caddyfile.tunnel:/etc/caddy/Caddyfile:ro,z", "nhatky:/nhatky"]
+    # Cho lệnh fixnhanh tunnel add gọi tới web khác chạy trên chính máy này
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on: [minio, app]
   tunnel:
     image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.12.2}
@@ -76,6 +78,7 @@ services:
     restart: unless-stopped
     command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
     volumes: ["./deploy/cloudflared:/etc/cloudflared:ro,z"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
     depends_on: [app, proxy]
 
 volumes:

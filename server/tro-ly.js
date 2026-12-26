@@ -39,6 +39,15 @@ const jobs = {
   siet: (on) => { tighten(on === '1'); return {}; },
   chedo: (m) => { setMode(m); return {}; },
   async bao() { const { title, body } = JSON.parse(await input()); await sendAll('server', String(title).slice(0, 120), String(body).slice(0, 300), '/admin/system'); return {}; },
+  /** Thử thông tin email trước khi lưu. Để trống mật khẩu thì dùng mật khẩu đang có, chỉ khi vẫn là máy chủ và tài khoản cũ. */
+  async thumail() {
+    const v = JSON.parse(await input()), t = (k, max = 200) => String(v[k] ?? '').trim().slice(0, max), host = t('host'), port = Number(v.port), user = t('user'), to = t('to'), was = config.smtp;
+    if (!/^[a-z0-9.-]+$/i.test(host) || !(port > 0 && port < 65536)) throw new Error('Máy chủ hoặc cổng email không hợp lệ.'); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new Error('Địa chỉ nhận thư thử không hợp lệ.');
+    const pass = String(v.pass ?? '') || (was?.host === host && was.auth?.user === user ? was.auth.pass : ''); if (user && !pass) throw new Error('Hãy nhập mật khẩu email.');
+    const { default: mailer } = await import('nodemailer'); const m = mailer.createTransport({ host, port, secure: port === 465, auth: user ? { user, pass } : undefined, connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000 });
+    try { await m.sendMail({ from: t('from') || user, to, subject: 'Thư thử từ trang S3', text: 'Email của trang đã gửi được. Khách sẽ nhận thư xác minh và thư đặt lại mật khẩu từ địa chỉ này.' }); } catch (e) { throw new Error(e.code === 'EAUTH' ? 'Sai tài khoản hoặc mật khẩu email. Gmail cần mật khẩu ứng dụng, không dùng mật khẩu thường.' : ['ECONNECTION', 'ETIMEDOUT', 'EDNS', 'ESOCKET', 'ECONNREFUSED'].includes(e.code) ? 'Không nối được máy chủ email. Kiểm tra tên máy chủ và cổng.' : `Máy chủ email từ chối: ${String(e.message).slice(0, 200)}`); }
+    return {};
+  },
   async qr(text) { const { default: qr } = await import('qrcode'); const m = qr.create(String(text), { errorCorrectionLevel: 'M' }).modules; return { size: m.size, bits: Array.from(m.data, Number).join('') }; },
   async kham() { return { db: db.get('PRAGMA quick_check').quick_check === 'ok', now: Date.now(), mail: Boolean(config.smtp?.host), admins: n("SELECT COUNT(*) n FROM users WHERE role='admin' AND status='active'"), no2fa: n("SELECT COUNT(*) n FROM users WHERE role='admin' AND status='active' AND totp_on=0") }; },
 };

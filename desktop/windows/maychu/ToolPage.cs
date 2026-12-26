@@ -25,7 +25,7 @@ class ToolPage : Page {
   void Add(Mood m, string name, string text) { found.Add(new Finding { M = m, Name = name, Text = text }); Fill(list, found.Select(f => new ListViewItem(new[] { (f.M == Mood.Good ? "✓  " : f.M == Mood.Warn ? " !   " : "✕  ") + f.Name, f.Text }) { ForeColor = f.M == Mood.Good ? Skin.Ink : Board.Of(f.M), ToolTipText = f.Text }), ""); }
   const string Look = "echo now=$(date +%s)\ns=$(sed -n 's/^S3_PUBLIC_URL=//p' .env | tail -1 | tr -d '\\r'); echo s3=$s\nsystemctl is-enabled -q docker 2>/dev/null && echo boot=1\nsystemctl is-failed -q fixnhanh-backup.service 2>/dev/null && echo hong=1\necho perm=$(stat -c %a .env)";
   /** Trả về mã HTTP, 0 nếu không tới được; kèm ngày hết hạn chứng chỉ. */
-  static int Hit(string url, out DateTime end) {
+  public static int Hit(string url, out DateTime end) {
     end = DateTime.MinValue; HttpWebRequest q = null; try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; q = (HttpWebRequest)WebRequest.Create(url); q.Timeout = q.ReadWriteTimeout = 12000; q.UserAgent = App.Agent; q.AllowAutoRedirect = false; using (var a = (HttpWebResponse)q.GetResponse()) return (int)a.StatusCode; } catch (WebException e) { var a = e.Response as HttpWebResponse; if (a == null) return 0; int c = (int)a.StatusCode; a.Close(); return c; } catch (Exception) { return 0; } finally { if (q != null && q.ServicePoint != null && q.ServicePoint.Certificate != null) DateTime.TryParse(q.ServicePoint.Certificate.GetExpirationDateString(), out end); }
   }
   async void Check() { await CheckNow(); }

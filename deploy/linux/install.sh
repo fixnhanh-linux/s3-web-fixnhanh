@@ -195,7 +195,7 @@ if [ $TUNNEL = 1 ]; then
     ID_T=$(sed -n 's/.*"TunnelID" *: *"\([0-9a-f-]\{36\}\)".*/\1/p' "$CFD/credentials.json")
     [ -n "$ID_T" ] || die 'Khong doc duoc ma tunnel.'
     route "$DOMAIN"; route "$S3_DOMAIN"
-    MORE=$(sed -n '/^  # vps-dau/,/^  # vps-cuoi/p' "$cfg" 2>/dev/null) # ten mien cua web Nhip VPS, them bang: fixnhanh vps domain
+    MORE=$(sed -n '/^  # vps-dau/,/^  # vps-cuoi/p;/^  # them-dau/,/^  # them-cuoi/p' "$cfg" 2>/dev/null) # ten mien them bang: fixnhanh vps domain, fixnhanh tunnel add
     cat >"$cfg" <<CFG
 tunnel: $ID_T
 credentials-file: /etc/cloudflared/credentials.json
@@ -319,6 +319,124 @@ auto() {
   esac
 }
 
+# ---------- Cloudflare Tunnel: xem, tat bat, them ten mien cho web khac ----------
+cg() { sed -n "s/^$1=//p" .env | tail -1 | tr -d '\r' | sed "s/^'\(.*\)'\$/\1/"; }
+eput() { # eput KHOA GIA_TRI: gia tri di qua bien moi truong, khong lo trong danh sach tien trinh
+  local t; t=$(mktemp) || return 1
+  K=$1 V=$2 awk 'BEGIN{k=ENVIRON["K"];v=ENVIRON["V"]} index($0,k"=")==1{if(!d)print k"="v;d=1;next} {print} END{if(!d)print k"="v}' .env >"$t" && cat "$t" >.env; rm -f "${t:?}"
+}
+tun_on() { case ",$(cg COMPOSE_PROFILES)," in *,tunnel,*) return 0 ;; esac; return 1; }
+CFD="$PWD/deploy/cloudflared"
+cft() { local i; i=$(cg CLOUDFLARED_IMAGE); docker run --rm -v "$CFD:/home/nonroot/.cloudflared:z" "${i:-cloudflare/cloudflared:2026.12.2}" "$@"; }
+cf_name() { # Doi chu nguoi dung go thanh ten mien, sai thi dung.
+  H=${1,,}; H=${H#https://}; H=${H%/}; [[ $H =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die 'Ten mien khong hop le.'
+}
+cf_ready() { [ -s "$CFD/credentials.json" ] && [ -s "$CFD/config.yml" ] || die 'Trang S3 chua noi ten mien qua Cloudflare. Hay lam viec do truoc.'; }
+cf_dns() { # Tro ten mien ve tunnel nay. Can nguoi dung dang nhap Cloudflare bang trinh duyet.
+  local h=$1 id out
+  id=$(sed -n 's/.*"TunnelID" *: *"\([0-9a-f-]\{36\}\)".*/\1/p' "$CFD/credentials.json"); [ -n "$id" ] || die 'Khong doc duoc ma tunnel.'
+  # Chung nhan dang nhap sua duoc DNS cua ca ten mien, xong viec thi bo di.
+  trap 'rm -f "${CFD:?}/cert.pem"' EXIT; trap 'exit 1' INT TERM
+  if [ ! -s "$CFD/cert.pem" ]; then
+    printf '\nMo duong dan sap hien ra bang trinh duyet, dang nhap Cloudflare,\nchon ten mien %s va bam Authorize.\n\n' "$(awk -F. '{print $(NF-1)"."$NF}' <<<"$h")"; cft tunnel login; [ -s "$CFD/cert.pem" ] || die 'Chua dang nhap duoc Cloudflare.'
+  fi
+  if ! out=$(cft tunnel route dns "$id" "$h" 2>&1); then echo "$out"; [[ $out != *'already exists'* ]] || die "$h dang tro toi noi khac. Xoa ban ghi do trong Cloudflare hoac chon ten khac."; die "Khong tao duoc DNS cho $h."; fi
+  [[ $out != *"$h."* ]] || die "Luc dang nhap ban da chon ten mien khac. Hay chay lai va chon dung ten mien cua $h."
+}
+cf_save() { # cf_save <cau hinh moi>: hong thi tra lai ban cu
+  local old out; old=$(cat "$CFD/config.yml"); printf '%s\n' "$1" >"$CFD/config.yml"
+  if ! out=$(cft tunnel --config /home/nonroot/.cloudflared/config.yml ingress validate 2>&1); then printf '%s\n' "$old" >"$CFD/config.yml"; echo "$out" | tail -3; die 'Cau hinh moi khong hop le. Da giu cau hinh cu.'; fi
+  docker compose restart tunnel >/dev/null 2>&1 || die 'Da luu nhung tunnel chua chay lai. Xem: fixnhanh logs tunnel'
+}
+cf_wait() { # cf_wait <ten mien> <duong dan>: co web nao tra loi la duoc, tru loi cua Cloudflare
+  local c; echo "Dang cho https://$1 ..."
+  for _ in $(seq "${FIXNHANH_WAIT:-45}"); do c=$(curl -s -o /dev/null -m 6 -w '%{http_code}' "https://$1$2" 2>/dev/null); [[ $c =~ ^[1-4][0-9][0-9]$ ]] && { echo "[OK] Khach vao duoc https://$1"; return; }; sleep 2; done
+  echo "Da noi xong nhung chua vao duoc https://$1. DNS co the can them vai phut."
+}
+tunnel_status() {
+  local c ip s
+  tun_on || { echo on=0; return; }
+  echo on=1; echo "id=$(sed -n 's/.*"TunnelID" *: *"\([0-9a-f-]\{36\}\)".*/\1/p' "$CFD/credentials.json" 2>/dev/null)"
+  c=$(docker compose ps -aq tunnel 2>/dev/null | head -1); s=
+  [ -z "$c" ] || IFS='|' read -r s ip START < <(docker inspect -f '{{.State.Status}}|{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}|{{.State.StartedAt}}' "$c" 2>/dev/null)
+  echo "state=${s:-exited}"
+  if [ "$s" = running ]; then
+    echo "since=$(date -d "$START" +%s 2>/dev/null)"; ip=${ip%% *}
+    [ -z "$ip" ] || echo "links=$(curl -s -m 4 "http://$ip:20241/ready" 2>/dev/null | sed -n 's/.*"readyConnections" *: *\([0-9]*\).*/\1/p')"
+    echo "where=$(docker logs --tail 400 "$c" 2>&1 | grep -F 'Registered tunnel connection' | grep -o 'location=[a-z0-9]*' | tail -4 | cut -d= -f2 | sort -u | tr '\n' ' ')"
+    echo "ver=$(docker compose exec -T tunnel cloudflared --version 2>/dev/null | grep -o '[0-9]\{4\}\.[0-9.]*[0-9]' | head -1)"
+  fi
+  tr -d '\r' <"$CFD/config.yml" 2>/dev/null | awk '/^  - hostname:/{h=$3} /^    service:/&&h{k="khac"; if($2=="http://app:8088")k="web"; if($2=="http://proxy:8080")k="s3"; if($2=="http://nhip-vps:3000")k="vps"; print "host=" h "|" $2 "|" k; h=""}'
+}
+tunnel_add() { # tunnel_add <ten mien> <http://may:cong>
+  local h u=${2:-} t new
+  tun_on || die 'Trang S3 chua noi ten mien qua Cloudflare. Hay lam viec do truoc.'; cf_ready; cf_name "${1:-}"; h=$H
+  [[ $u =~ ^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$ ]] || die 'Dia chi web viet dang http://192.168.1.10:8080, khong kem duong dan.'
+  ! grep -qx "  - hostname: $h" "$CFD/config.yml" || die "$h da co trong tunnel. Bo ten cu truoc roi them lai."
+  # Trong container thi localhost la chinh no, nen doi sang may dang chay Docker.
+  t=$(sed -E 's#^(https?://)(localhost|127\.0\.0\.1)(:|$)#\1host.docker.internal\3#' <<<"$u")
+  docker compose up -d proxy tunnel >/dev/null 2>&1
+  docker compose exec -T proxy wget -S --no-check-certificate -O /dev/null -T 6 "$t" 2>&1 | grep -q 'HTTP/' || die "Tunnel khong toi duoc $u. Web do co dang chay khong? Neu web nam tren Windows hoac may khac, hay dung dia chi mang nha, vi du http://192.168.1.10:8080."
+  cf_dns "$h"
+  new="  # them-dau $h"$'\n'"  - hostname: $h"$'\n'"    service: $t"; [[ $t != https://* ]] || new+=$'\n''    originRequest:'$'\n''      noTLSVerify: true'; new+=$'\n''  # them-cuoi'
+  cf_save "$(N=$new awk '/^  - service: http_status:404/&&!d{print ENVIRON["N"];d=1} {print}' "$CFD/config.yml")"
+  cf_wait "$h" /
+}
+tunnel_remove() {
+  local h; cf_ready; cf_name "${1:-}"; h=$H
+  grep -qx "  # them-dau $h" "$CFD/config.yml" || die "$h khong phai ten mien them o day nen khong bo duoc."
+  cf_save "$(A="  # them-dau $h" awk '$0==ENVIRON["A"]{s=1} !s{print} s&&/^  # them-cuoi/{s=0}' "$CFD/config.yml")"
+  echo "[OK] Da bo $h khoi tunnel. Ban ghi DNS van con trong Cloudflare, vao do xoa neu khong dung nua."
+}
+tunnel() {
+  case "${1:-status}" in
+    status) tunnel_status ;;
+    start|restart) tun_on || die 'Trang S3 chua noi ten mien qua Cloudflare.'; docker compose up -d proxy tunnel && docker compose restart proxy tunnel ;;
+    stop) tun_on || die 'Trang S3 chua noi ten mien qua Cloudflare.'; docker compose stop tunnel ;;
+    add) tunnel_add "${2:-}" "${3:-}" ;;
+    remove) tunnel_remove "${2:-}" ;;
+    *) die 'Dung: sudo fixnhanh tunnel status | start | stop | restart | add <ten mien> <http://may:cong> | remove <ten mien>' ;;
+  esac
+}
+
+# ---------- Cai dat cua trang nam trong .env ----------
+conf_try() { # Bat lai web voi .env moi; khong len duoc thi tra lai .env cu.
+  docker compose up -d app >/dev/null 2>&1 && healthy && return 0
+  printf '%s\n' "$1" >.env; docker compose up -d app >/dev/null 2>&1; die 'Trang khong chay voi cai dat moi. Da tra lai nhu cu.'
+}
+conf_mail() { # Doc KHOA=GIA_TRI tu ong vao. SMTP_PASS trong thi giu mat khau cu.
+  local l k v old; local -A n=()
+  while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}; k=${l%%=*}; v=${l#*=}
+    case $k in SMTP_HOST|SMTP_PORT|SMTP_USER|SMTP_PASS|SMTP_FROM) ;; *) die 'Cai dat khong hop le.' ;; esac
+    [[ $v != *"'"* && $v != *\\* ]] || die "$k khong duoc chua dau nhay don hoac dau \\."; n[$k]=$v
+  done
+  v=${n[SMTP_HOST]:-}; [ -z "$v" ] || [[ $v =~ ^[A-Za-z0-9.-]+$ && ${n[SMTP_PORT]:-} =~ ^[0-9]{1,5}$ ]] || die 'May chu hoac cong email khong hop le.'
+  old=$(cat .env)
+  if [ -z "$v" ]; then for k in SMTP_HOST SMTP_USER SMTP_PASS SMTP_FROM; do eput $k ''; done
+  else
+    eput SMTP_HOST "$v"; eput SMTP_PORT "${n[SMTP_PORT]}"; [ "${n[SMTP_PORT]}" = 465 ] && eput SMTP_SECURE true || eput SMTP_SECURE false
+    eput SMTP_USER "'${n[SMTP_USER]:-}'"; eput SMTP_FROM "'${n[SMTP_FROM]:-}'"; [ -z "${n[SMTP_PASS]:-}" ] || eput SMTP_PASS "'${n[SMTP_PASS]}'"
+  fi
+  conf_try "$old"; echo '[OK] Da luu.'
+}
+conf_scan() {
+  local old p; old=$(cat .env); p=$(cg COMPOSE_PROFILES | tr ',' '\n' | grep -vx scan | grep . | paste -sd, -)
+  if [ "$1" = on ]; then
+    case "$(uname -m)" in aarch64|arm64) eput CLAMAV_IMAGE clamav/clamav-debian:stable ;; esac
+    eput COMPOSE_PROFILES "${p:+$p,}scan"; echo 'Dang tai bo quet virus...'
+    docker compose up -d clamav || { printf '%s\n' "$old" >.env; die 'Khong tai hoac khong chay duoc bo quet virus. Da giu nhu cu.'; }
+    eput CLAMAV_HOST clamav; conf_try "$old"; echo '[OK] Da bat quet virus. Lan dau can vai phut de tai mau virus, file gui len se cho toi luc do.'
+  else eput CLAMAV_HOST ''; eput COMPOSE_PROFILES "$p"; conf_try "$old"; docker compose --profile scan rm -sf clamav >/dev/null 2>&1; echo '[OK] Da tat quet virus.'; fi
+}
+conf() {
+  case "${1:-}" in
+    '') for k in PORT APP_URL S3_PUBLIC_URL SMTP_HOST SMTP_PORT SMTP_USER SMTP_FROM CLAMAV_HOST; do echo "$k=$(cg $k)"; done; [ -z "$(cg SMTP_PASS)" ] || echo pass=1; echo "ram=$(free -m | awk '/^Mem/{print $2}')" ;;
+    mail) conf_mail ;;
+    scan) case "${2:-}" in on|off) conf_scan "$2" ;; *) die 'Dung: sudo fixnhanh conf scan on | off' ;; esac ;;
+    *) die 'Dung: sudo fixnhanh conf | conf scan on | conf scan off' ;;
+  esac
+}
+
 # ---------- Web Nhip VPS chay canh trang nay (thu muc rieng, docker compose rieng) ----------
 # Moi lenh xoa deu viet ${bien:?}: bien trong thi dung lai, khong xoa nham.
 VD=
@@ -381,22 +499,13 @@ vps_link() { # Cho khach thue kho S3 ngay trong web VPS. Khoa ket noi chi di qua
   echo '[OK] Da noi kho S3 vao web Nhip VPS. Vao Quan tri > Luu tru S3 cua web VPS, bam Them goi de dat gia.'
 }
 vps_domain() { # Them mot ten mien nua vao Cloudflare Tunnel dang co cua trang S3.
-  local h=${1:-} id img out o="$VD/docker-compose.override.yml" net keep
-  CFD="$PWD/deploy/cloudflared"; [ -s "$CFD/credentials.json" ] && [ -s "$CFD/config.yml" ] || die 'Trang S3 chua noi ten mien qua Cloudflare. Hay lam viec do truoc.'
+  local h=${1:-} out o="$VD/docker-compose.override.yml" net keep
+  cf_ready
   [ ! -e "$o" ] || grep -q '^# fixnhanh-ten-mien' "$o" || die "Da co san $o do ban tu viet. Hay them mang cua trang S3 vao do bang tay."
   if [ -z "$h" ]; then printf 'Ten mien cho web Nhip VPS (vi du vps.fixcham.cloud): '; read -r h || true; fi
-  h=${h,,}; h=${h#https://}; h=${h%/}; [[ $h =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die 'Ten mien khong hop le.'
-  ! sed '/^  # vps-dau/,/^  # vps-cuoi/d' "$CFD/config.yml" | grep -qx "  - hostname: $h" || die "$h dang dung cho trang S3. Hay chon ten khac."
-  id=$(sed -n 's/.*"TunnelID" *: *"\([0-9a-f-]\{36\}\)".*/\1/p' "$CFD/credentials.json"); [ -n "$id" ] || die 'Khong doc duoc ma tunnel.'
-  img=$(sed -n 's/^CLOUDFLARED_IMAGE=//p' .env | tail -1 | tr -d '\r'); img=${img:-cloudflare/cloudflared:2026.12.2}
-  cft() { docker run --rm -v "$CFD:/home/nonroot/.cloudflared:z" "$img" "$@"; }
-  # Chung nhan dang nhap sua duoc DNS cua ca ten mien, xong viec thi bo di.
-  trap 'rm -f "${CFD:?}/cert.pem"' EXIT; trap 'exit 1' INT TERM
-  if [ ! -s "$CFD/cert.pem" ]; then
-    printf '\nMo duong dan sap hien ra bang trinh duyet, dang nhap Cloudflare,\nchon ten mien %s va bam Authorize.\n\n' "$(awk -F. '{print $(NF-1)"."$NF}' <<<"$h")"; cft tunnel login; [ -s "$CFD/cert.pem" ] || die 'Chua dang nhap duoc Cloudflare.'
-  fi
-  if ! out=$(cft tunnel route dns "$id" "$h" 2>&1); then echo "$out"; [[ $out != *'already exists'* ]] || die "$h dang tro toi noi khac. Xoa ban ghi do trong Cloudflare hoac chon ten khac."; die "Khong tao duoc DNS cho $h."; fi
-  [[ $out != *"$h."* ]] || die "Luc dang nhap ban da chon ten mien khac. Hay chay lai va chon dung ten mien cua $h."
+  cf_name "$h"; h=$H
+  ! sed '/^  # vps-dau/,/^  # vps-cuoi/d' "$CFD/config.yml" | grep -qx "  - hostname: $h" || die "$h da co trong tunnel. Hay chon ten khac."
+  cf_dns "$h"
   net=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose ps -q app)" | awk '{print $1}'); net=${net:-s3-fixnhanh_default}
   keep=$(cat "$VD/.env"); [ -e "$o" ] || touch "$o.moi"
   printf '# fixnhanh-ten-mien: cho Cloudflare Tunnel cua trang S3 goi toi web nay\nservices:\n  web:\n    networks:\n      default: {}\n      s3:\n        aliases: [nhip-vps]\nnetworks:\n  s3:\n    external: true\n    name: %s\n' "$net" >"$o"
@@ -404,9 +513,8 @@ vps_domain() { # Them mot ten mien nua vao Cloudflare Tunnel dang co cua trang S
   if ! vok 90; then printf '%s\n' "$keep" >"$VD/.env"; [ ! -e "$o.moi" ] || mv "$o" "$o.hong"; rm -f "${o:?}.moi"; vc up -d >/dev/null 2>&1; die 'Web Nhip VPS khong chay voi ten mien moi. Da tra lai nhu cu.'; fi
   rm -f "${o:?}.moi"
   out=$(sed '/^  # vps-dau/,/^  # vps-cuoi/d' "$CFD/config.yml" | sed "/^  - service: http_status:404/i\\  # vps-dau\n  - hostname: $h\n    service: http://nhip-vps:3000\n  # vps-cuoi"); [[ $out == *"hostname: $h"* ]] || die 'Khong sua duoc cau hinh tunnel.'
-  printf '%s\n' "$out" >"$CFD/config.yml"; docker compose restart tunnel >/dev/null 2>&1
-  echo "Dang cho https://$h ..."; for _ in $(seq "${FIXNHANH_WAIT:-45}"); do curl -fsS -m 6 "https://$h/healthz" >/dev/null 2>&1 && { echo "[OK] Khach vao duoc web Nhip VPS tai https://$h"; return; }; sleep 2; done
-  echo "Da noi xong nhung chua vao duoc https://$h. DNS co the can them vai phut."
+  cf_save "$out"
+  cf_wait "$h" /healthz
 }
 vps() {
   vps_find || die 'Chua thay web Nhip VPS tren may nay.'
@@ -435,11 +543,15 @@ case "${1:-}" in
   auto) auto "${2:-}" "${3:-}" "${4:-}" ;;
   auto-run) auto_run "${2:-7}" ;;
   vps) shift; vps "$@" ;;
+  tunnel) shift; tunnel "$@" ;;
+  conf) shift; conf "$@" ;;
   *) echo 'Dung: sudo fixnhanh status | logs [app|minio|proxy|tunnel] | restart | stop | start
       sudo fixnhanh backup [thu muc]      sao luu tat ca (web dung trong luc chep)
       sudo fixnhanh auto on 03:00 7       tu sao luu moi ngay, giu 7 ban moi nhat (tat: auto off)
       sudo fixnhanh restore <file>        khoi phuc tu ban sao luu
-      sudo fixnhanh vps status            web Nhip VPS chay cung may (start, stop, restart, logs, backup, restore, link, domain)' ;;
+      sudo fixnhanh vps status            web Nhip VPS chay cung may (start, stop, restart, logs, backup, restore, link, domain)
+      sudo fixnhanh tunnel status         Cloudflare Tunnel (start, stop, restart, add, remove)
+      sudo fixnhanh conf                  cai dat email va quet virus (conf scan on | off)' ;;
 esac
 CLI
 chmod 755 /usr/local/bin/fixnhanh
