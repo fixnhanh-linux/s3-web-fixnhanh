@@ -1,0 +1,49 @@
+# Dự án Xcode được sinh từ file này: brew install xcodegen && xcodegen
+name: FixNhanhS3
+options:
+  deploymentTarget: { iOS: "15.0" }
+settings:
+  SWIFT_VERSION: "5.0"
+  MARKETING_VERSION: "1.0"
+  CURRENT_PROJECT_VERSION: "1"
+  SERVER_URL: ""
+targets:
+  FixNhanhS3:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: vn.fixnhanh.s3
+      TARGETED_DEVICE_FAMILY: "1,2"
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: FixNhanh S3
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: vi
+        ServerURL: $(SERVER_URL)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # File tải về hiện trong ứng dụng Tệp, mục Trên iPhone.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        # HTTP chỉ được Site.clean chấp nhận với địa chỉ trong mạng nội bộ.
+        NSAppTransportSecurity: { NSAllowsArbitraryLoadsInWebContent: true, NSAllowsLocalNetworking: true }
+        NSLocalNetworkUsageDescription: Để mở trang lưu trữ đặt trong mạng nội bộ của bạn.
+        NSCameraUsageDescription: Để chụp ảnh, quay video rồi gửi lên kho.
+        NSMicrophoneUsageDescription: Để quay video có tiếng rồi gửi lên kho.
+        NSPhotoLibraryAddUsageDescription: Để lưu ảnh và video tải từ kho vào Ảnh.
+  FixNhanhS3Tests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings:
+      GENERATE_INFOPLIST_FILE: "YES"
+    dependencies: [{ target: FixNhanhS3 }]
+schemes:
+  FixNhanhS3:
+    build: { targets: { FixNhanhS3: all } }
+    test: { targets: [FixNhanhS3Tests] }

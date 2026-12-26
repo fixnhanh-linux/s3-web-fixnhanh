@@ -94,6 +94,11 @@ docker build --build-arg SERVER_URL=https://ten-mien-cua-ban --output dist mobil
 
 Bỏ `SERVER_URL` thì app hỏi địa chỉ ở lần mở đầu. Giữ lại `mobile/android/debug.keystore`: mất file này thì bản mới không cài đè lên bản cũ được. File `dist/fixnhanh-s3.apk` ký bằng khoá thử, đủ để cài trực tiếp; đưa lên Google Play cần khoá ký riêng. HTTP chỉ dùng được với địa chỉ trong mạng nội bộ.
 
+**iPhone, iPad.** Có hai cách:
+
+- **File cài từ trang (`/tai/iphone.mobileconfig`).** Mở trang bằng Safari, bấm **Cài app**, rồi **Tải file cài**. File đặt biểu tượng của trang ra màn hình chính, mở toàn màn hình, không cần tài khoản Apple. iPhone ghi "Chưa xác minh" vì file không có chữ ký số. Trang phải có HTTPS thì dùng được ngoài mạng nội bộ.
+- **App riêng (`mobile/ios`, file `.ipa`).** Apple chỉ cho dựng trên máy Mac: vào mục Actions của kho mã trên GitHub, chọn **App iPhone**, bấm **Run workflow**, xong thì tải `fixnhanh-iphone`. File chưa ký nên iPhone chưa cài thẳng được. Ký bằng Apple ID miễn phí (ví dụ qua Sideloadly) thì dùng được 7 ngày rồi phải ký lại; muốn phát cho khách cần tài khoản Apple Developer trả phí.
+
 ## Trang quản trị
 
 | Mục | Làm được gì |

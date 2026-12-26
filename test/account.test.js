@@ -94,6 +94,10 @@ test('cài được thành app: manifest, icon PNG, service worker', async () =>
     assert.equal(`${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`, i.sizes);
   }
   assert.equal((await get('/icon-full-180.png')).status, 200);
+  const f = await get('/tai/iphone.mobileconfig'), x = await f.text(); assert.match(f.headers.get('content-type'), /^application\/x-apple-aspen-config/); assert.equal(f.headers.get('content-disposition'), null);
+  assert.match(x, /<key>PayloadType<\/key><string>com\.apple\.webClip\.managed<\/string>/); assert.ok(x.includes(`<key>URL</key><string>${S.url}/</string>`)); assert.equal(Buffer.from(/<data>(.*?)<\/data>/s.exec(x)[1], 'base64').toString('latin1', 1, 4), 'PNG');
+  const ids = [...x.matchAll(/PayloadUUID<\/key><string>([^<]+)/g)].map((m) => m[1]); assert.equal(new Set(ids).size, 2); assert.ok(ids.every((i) => /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(i))); assert.equal(await (await get('/tai/iphone.mobileconfig')).text(), x);
+  S.sql("INSERT OR REPLACE INTO settings(k,v) VALUES('site_name','A & <B>')"); const y = await (await get('/tai/iphone.mobileconfig')).text(); assert.ok(y.includes('A &amp; &lt;B&gt;') && !y.includes('<B>'));
   const sw = await (await get('/sw.js')).text();
   for (const f of JSON.parse(/SHELL = (\[.*?\])/s.exec(sw)[1].replaceAll("'", '"'))) assert.ok((await get(f)).ok && (f === '/' || !(await get(f)).headers.get('content-type').includes('html')), `${f} phải tồn tại để lưu sẵn`);
 });

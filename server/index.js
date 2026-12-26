@@ -23,6 +23,7 @@ import { startPushes, stopPushes } from './remotes.js';
 import extras from './routes/extras.js';
 import admin from './routes/admin.js';
 import push from './routes/push.js';
+import { sendProfile } from './iphone.js';
 
 if (config.adminEmail && config.adminPassword && !db.get("SELECT 1 FROM users WHERE role='admin'")) {
   const plan = db.get('SELECT id FROM plans ORDER BY quota_bytes DESC LIMIT 1');
@@ -72,6 +73,7 @@ app.get('/icon.svg', (_req, res) => {
   const c = siteColor();
   res.set('Cache-Control', 'no-cache').type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${c.main}"/><g stroke-width="10" stroke-linecap="round" fill="none"><path d="M23 18H50" stroke="#fff"/><path d="M18.5 32H38" stroke="${c.mark}"/><path d="M14 46H22" stroke="#fff"/></g></svg>`);
 });
+app.get('/tai/iphone.mobileconfig', sendProfile);
 app.get('/tai/:file', sendDesktop);
 app.get(/^\/w\/./, sendSite);
 app.use(express.static(path.join(ROOT, 'public'), { index: false }));
