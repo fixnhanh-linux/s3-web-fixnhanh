@@ -2,8 +2,33 @@
 {
 	admin off
 	auto_https off
+	# Địa chỉ thật của khách do Cloudflare ghi; cổng này chỉ cloudflared trong mạng Docker gọi tới.
+	servers {
+		trusted_proxies static private_ranges
+		client_ip_headers Cf-Connecting-Ip
+	}
 }
 :8080 {
+	log {
+		output file /nhatky/s3.log {
+			mode 0644
+			roll_size 20MiB
+			roll_keep 1
+		}
+		format filter {
+			wrap json
+			request>uri regexp \?.* ""
+			request>headers delete
+			resp_headers delete
+			request>tls delete
+		}
+	}
+	# Trang đặt file rỗng tên là địa chỉ vào /nhatky/chan khi cần chặn (server/guard.js).
+	@chan file {
+		root /nhatky/chan
+		try_files /{client_ip}
+	}
+	respond @chan "Dia chi mang cua ban tam bi chan." 403
 	# Chặn API quản trị của MinIO từ internet.
 	respond /minio/* 403
 	# Không cho Cloudflare giữ bản sao: file đã xoá, đã chuyển riêng tư hoặc liên kết hết hạn phải ngừng ngay.

@@ -195,6 +195,7 @@ if [ $TUNNEL = 1 ]; then
     ID_T=$(sed -n 's/.*"TunnelID" *: *"\([0-9a-f-]\{36\}\)".*/\1/p' "$CFD/credentials.json")
     [ -n "$ID_T" ] || die 'Khong doc duoc ma tunnel.'
     route "$DOMAIN"; route "$S3_DOMAIN"
+    MORE=$(sed -n '/^  # vps-dau/,/^  # vps-cuoi/p' "$cfg" 2>/dev/null) # ten mien cua web Nhip VPS, them bang: fixnhanh vps domain
     cat >"$cfg" <<CFG
 tunnel: $ID_T
 credentials-file: /etc/cloudflared/credentials.json
@@ -203,7 +204,8 @@ ingress:
     service: http://app:8088
   - hostname: $S3_DOMAIN
     service: http://proxy:8080
-  - service: http_status:404
+${MORE:+$MORE
+}  - service: http_status:404
 CFG
     # Chung nhan dang nhap sua duoc DNS cua ca ten mien. Tunnel khong can no de chay nen xoa di.
     rm -f "$CFD/cert.pem"
@@ -292,6 +294,11 @@ auto_run() {
     exit 1
   fi
   find "$AUTO" -maxdepth 1 -name 'fixnhanh-*.tar.gz' -printf '%f\n' | sort -r | tail -n +$(( $1 + 1 )) | while read -r x; do rm -f "$AUTO/$x"; done
+  # Web Nhip VPS neu co: chep kem, giu cung so ban.
+  if vps_find && vok 3; then
+    out=$( (vps_backup) 2>&1 ) || { docker compose exec -T app node server/alert.js backup "Nhip VPS: $(grep -F '[LOI]' <<<"$out" | tail -1)"; echo "$out"; exit 1; }
+    echo "$out"; find /var/backups/fixnhanh/vps -maxdepth 1 -name 'nhip-vps-*.tar.gz' -printf '%f\n' | sort -r | tail -n +$(( $1 + 1 )) | while read -r x; do rm -f "/var/backups/fixnhanh/vps/${x:?}"; done
+  fi
 }
 auto() {
   local at=${2:-03:00} keep=${3:-7} u=/etc/systemd/system/fixnhanh-backup
@@ -312,6 +319,111 @@ auto() {
   esac
 }
 
+# ---------- Web Nhip VPS chay canh trang nay (thu muc rieng, docker compose rieng) ----------
+# Moi lenh xoa deu viet ${bien:?}: bien trong thi dung lai, khong xoa nham.
+VD=
+vps_find() {
+  local c d
+  while read -r c; do
+    d=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$c" 2>/dev/null)
+    [ -n "$d" ] && grep -q '"name": *"proxmox-web"' "$d/package.json" 2>/dev/null && { VD=$d; return 0; }
+  done < <(docker ps -aq --filter label=com.docker.compose.service=web)
+  return 1
+}
+vc() { (cd "$VD" && docker compose "$@"); }
+vget() { sed -n "s/^$1=//p" "$VD/.env" | tail -1 | tr -d '\r"'; }
+vput() { local t; t=$(mktemp) || return 1; { tr -d '\r' <"$VD/.env" | grep -v "^$1="; echo "$1=$2"; } >"$t" && cat "$t" >"$VD/.env"; rm -f "${t:?}"; }
+vok() { local i p; p=$(vget PORT); for i in $(seq "${1:-60}"); do curl -fsS -m 5 "http://127.0.0.1:${p:-3000}/healthz" >/dev/null 2>&1 && return 0; [ "$i" = "${1:-60}" ] || sleep 1; done; return 1; }
+vnode() { vc exec -T web node --no-warnings --input-type=module -e "$1"; }
+vps_status() {
+  local st
+  st=$(vc ps -a --format '{{.State}}' web 2>/dev/null | head -1); echo "dir=$VD"; echo "state=${st:-exited}"; echo "url=$(vget APP_URL)"; vok 1 && echo ok=1
+  [ "${1:-}" = ngan ] || [ "$st" != running ] || vnode "const {db}=await import('./src/db.js'); const n=(k,q)=>{try{console.log(k+'='+db.get(q).n)}catch{}}; n('users',\"SELECT COUNT(*) n FROM users WHERE role<>'admin'\"); n('vps',\"SELECT COUNT(*) n FROM vps WHERE status<>'deleted'\"); n('error',\"SELECT COUNT(*) n FROM vps WHERE status='error'\"); n('topups',\"SELECT COUNT(*) n FROM topups WHERE status='pending'\"); n('tickets',\"SELECT COUNT(*) n FROM tickets WHERE status='open'\"); try{const {setting}=await import('./src/services/settings.js'); if(setting('s3_url')&&setting('s3_token'))console.log('s3='+setting('s3_url'))}catch{}" 2>/dev/null
+  st=$(find /var/backups/fixnhanh/vps -maxdepth 1 -name 'nhip-vps-*.tar.gz' -printf '%T@\n' 2>/dev/null | sort -n | tail -1); echo "backup=${st%.*}"
+}
+vps_backup() { # Khong phai dung web: CSDL tu chep ra ban nhat quan.
+  local to=${1:-/var/backups/fixnhanh/vps} f out
+  mkdir -p "$to" && to=$(cd "$to" && pwd) || die "Khong ghi duoc vao $to"
+  f=$(vc exec -T web node --no-warnings scripts/backup.js | tr -d '\r' | sed -n 's/^[^:]*: *\(\/.*\.db\)$/\1/p' | head -1); [ -n "$f" ] || die 'Web Nhip VPS khong tao duoc ban sao du lieu. Web co dang chay khong?'
+  VT=$(mktemp -d) || exit 1; trap 'rm -rf "${VT:?}"' EXIT
+  vc cp "web:$f" "$VT/app.db" >/dev/null 2>&1 && [ -s "$VT/app.db" ] || die 'Khong lay duoc ban sao ra ngoai.'
+  vc exec -T web rm "${f:?}" >/dev/null 2>&1; cp "$VD/.env" "$VT/.env"; out="$to/nhip-vps-$(date +%Y%m%d-%H%M%S).tar.gz"
+  (umask 077; tar -czf "$out.dang-chep" -C "$VT" app.db .env) && mv "$out.dang-chep" "$out" || die "Khong ghi duoc $out"
+  echo "[OK] Da sao luu Nhip VPS: $out ($(du -h "$out" | cut -f1)). File nay chua khoa va du lieu khach, hay cat ky."
+}
+vps_restore() { # Du lieu cu duoc doi ten chu khong xoa.
+  local f=${1:-} d key r old
+  [ -n "$f" ] && [ -f "$f" ] || die 'Dung: sudo fixnhanh vps restore /duong/dan/nhip-vps-....tar.gz'
+  VT=$(mktemp -d) || exit 1; trap 'rm -rf "${VT:?}"' EXIT; tar -xzf "$f" -C "$VT" app.db .env 2>/dev/null && [ "$(head -c 15 "$VT/app.db")" = 'SQLite format 3' ] || die 'Day khong phai ban sao luu Nhip VPS. Chua co gi thay doi.'
+  key=$(sed -n 's/^APP_KEY=//p' "$VT/.env" | tail -1 | tr -d '\r'); [ -n "$key" ] || die 'Ban sao luu thieu khoa APP_KEY.'
+  d=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Source}}{{end}}{{end}}' "$(vc ps -aq web | head -1)"); [ -n "$d" ] && [ -f "$d/app.db" ] || die 'Khong tim thay du lieu hien tai.'
+  if [ "${2:-}" != --yes ]; then printf 'Du lieu Nhip VPS hien tai se bi THAY bang ban nay. Go "khoi phuc" de tiep tuc: '; read -r r || true; [ "${r:-}" = 'khoi phuc' ] || die 'Da huy, khong co gi thay doi.'; fi
+  vc stop web >/dev/null 2>&1 || die 'Khong dung duoc web Nhip VPS.'
+  old="$d/truoc-khoi-phuc-$(date +%Y%m%d-%H%M%S)"; mkdir -m 700 "$old" || die 'Khong cat duoc du lieu cu.'
+  for r in app.db app.db-wal app.db-shm; do [ ! -e "$d/$r" ] || mv "$d/$r" "$old/$r"; done
+  cp -p "$VD/.env" "$old/env"; cp "$VT/app.db" "$d/app.db"; chown --reference="$d" "$d/app.db"; chmod 600 "$d/app.db"; vput APP_KEY "$key"
+  vc up -d >/dev/null 2>&1
+  if vok 90; then echo "[OK] Da khoi phuc Nhip VPS. Du lieu cu con giu o $old"; return; fi
+  vc stop web >/dev/null 2>&1; mkdir -m 700 "$old/ban-hong"; for r in app.db app.db-wal app.db-shm; do [ ! -e "$d/$r" ] || mv "$d/$r" "$old/ban-hong/$r"; [ ! -e "$old/$r" ] || mv "$old/$r" "$d/$r"; done; cat "$old/env" >"$VD/.env"; vc up -d >/dev/null 2>&1
+  die 'Ban sao luu khong chay duoc. Da tra lai du lieu cu.'
+}
+vps_link() { # Cho khach thue kho S3 ngay trong web VPS. Khoa ket noi chi di qua ong, khong hien ra man hinh.
+  local u k out
+  u=$(sed -n 's/^APP_URL=//p' .env | tail -1 | tr -d '\r'); [[ $u == https://* ]] || die 'Trang S3 can co ten mien https truoc. Bam Ten mien o muc Trang S3.'
+  vok 3 || die 'Web Nhip VPS chua chay.'
+  k=$(sed -n 's/^PARTNER_TOKEN=//p' .env | tail -1 | tr -d '\r')
+  if [ ${#k} -lt 32 ]; then
+    k=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n'); sed -i '/^PARTNER_TOKEN=/d' .env; [ -z "$(tail -c1 .env)" ] || echo >>.env; echo "PARTNER_TOKEN=$k" >>.env
+    echo 'Dang mo cong ket noi ben trang S3...'; docker compose up -d app >/dev/null 2>&1; healthy || die 'Trang S3 chua chay lai. Xem: fixnhanh logs app'
+  fi
+  out=$(printf '%s\n%s\n' "$u" "$k" | vnode "const t=(await import('node:fs')).readFileSync(0,'utf8').split('\n'); const {setting,saveSetting}=await import('./src/services/settings.js'); const s3=await import('./src/services/s3.js'); const old=[setting('s3_url'),setting('s3_token')]; try{ saveSetting('s3_url',s3.checkS3Url(t[0].trim())); saveSetting('s3_token',t[1].trim()); await s3.remotePlans(); console.log('NOI-XONG'); }catch(e){ saveSetting('s3_url',old[0]); saveSetting('s3_token',old[1]); console.log('NOI-LOI '+(e.detail||e.message)); }" 2>&1)
+  [[ $out == *NOI-XONG* ]] || { out=${out##*NOI-LOI }; die "Chua noi duoc: ${out:0:200}"; }
+  echo '[OK] Da noi kho S3 vao web Nhip VPS. Vao Quan tri > Luu tru S3 cua web VPS, bam Them goi de dat gia.'
+}
+vps_domain() { # Them mot ten mien nua vao Cloudflare Tunnel dang co cua trang S3.
+  local h=${1:-} id img out o="$VD/docker-compose.override.yml" net keep
+  CFD="$PWD/deploy/cloudflared"; [ -s "$CFD/credentials.json" ] && [ -s "$CFD/config.yml" ] || die 'Trang S3 chua noi ten mien qua Cloudflare. Hay lam viec do truoc.'
+  [ ! -e "$o" ] || grep -q '^# fixnhanh-ten-mien' "$o" || die "Da co san $o do ban tu viet. Hay them mang cua trang S3 vao do bang tay."
+  if [ -z "$h" ]; then printf 'Ten mien cho web Nhip VPS (vi du vps.fixcham.cloud): '; read -r h || true; fi
+  h=${h,,}; h=${h#https://}; h=${h%/}; [[ $h =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || die 'Ten mien khong hop le.'
+  ! sed '/^  # vps-dau/,/^  # vps-cuoi/d' "$CFD/config.yml" | grep -qx "  - hostname: $h" || die "$h dang dung cho trang S3. Hay chon ten khac."
+  id=$(sed -n 's/.*"TunnelID" *: *"\([0-9a-f-]\{36\}\)".*/\1/p' "$CFD/credentials.json"); [ -n "$id" ] || die 'Khong doc duoc ma tunnel.'
+  img=$(sed -n 's/^CLOUDFLARED_IMAGE=//p' .env | tail -1 | tr -d '\r'); img=${img:-cloudflare/cloudflared:2026.12.2}
+  cft() { docker run --rm -v "$CFD:/home/nonroot/.cloudflared:z" "$img" "$@"; }
+  # Chung nhan dang nhap sua duoc DNS cua ca ten mien, xong viec thi bo di.
+  trap 'rm -f "${CFD:?}/cert.pem"' EXIT; trap 'exit 1' INT TERM
+  if [ ! -s "$CFD/cert.pem" ]; then
+    printf '\nMo duong dan sap hien ra bang trinh duyet, dang nhap Cloudflare,\nchon ten mien %s va bam Authorize.\n\n' "$(awk -F. '{print $(NF-1)"."$NF}' <<<"$h")"; cft tunnel login; [ -s "$CFD/cert.pem" ] || die 'Chua dang nhap duoc Cloudflare.'
+  fi
+  if ! out=$(cft tunnel route dns "$id" "$h" 2>&1); then echo "$out"; [[ $out != *'already exists'* ]] || die "$h dang tro toi noi khac. Xoa ban ghi do trong Cloudflare hoac chon ten khac."; die "Khong tao duoc DNS cho $h."; fi
+  [[ $out != *"$h."* ]] || die "Luc dang nhap ban da chon ten mien khac. Hay chay lai va chon dung ten mien cua $h."
+  net=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose ps -q app)" | awk '{print $1}'); net=${net:-s3-fixnhanh_default}
+  keep=$(cat "$VD/.env"); [ -e "$o" ] || touch "$o.moi"
+  printf '# fixnhanh-ten-mien: cho Cloudflare Tunnel cua trang S3 goi toi web nay\nservices:\n  web:\n    networks:\n      default: {}\n      s3:\n        aliases: [nhip-vps]\nnetworks:\n  s3:\n    external: true\n    name: %s\n' "$net" >"$o"
+  vput APP_URL "https://$h"; vput TRUST_PROXY 1; vc up -d >/dev/null 2>&1
+  if ! vok 90; then printf '%s\n' "$keep" >"$VD/.env"; [ ! -e "$o.moi" ] || mv "$o" "$o.hong"; rm -f "${o:?}.moi"; vc up -d >/dev/null 2>&1; die 'Web Nhip VPS khong chay voi ten mien moi. Da tra lai nhu cu.'; fi
+  rm -f "${o:?}.moi"
+  out=$(sed '/^  # vps-dau/,/^  # vps-cuoi/d' "$CFD/config.yml" | sed "/^  - service: http_status:404/i\\  # vps-dau\n  - hostname: $h\n    service: http://nhip-vps:3000\n  # vps-cuoi"); [[ $out == *"hostname: $h"* ]] || die 'Khong sua duoc cau hinh tunnel.'
+  printf '%s\n' "$out" >"$CFD/config.yml"; docker compose restart tunnel >/dev/null 2>&1
+  echo "Dang cho https://$h ..."; for _ in $(seq "${FIXNHANH_WAIT:-45}"); do curl -fsS -m 6 "https://$h/healthz" >/dev/null 2>&1 && { echo "[OK] Khach vao duoc web Nhip VPS tai https://$h"; return; }; sleep 2; done
+  echo "Da noi xong nhung chua vao duoc https://$h. DNS co the can them vai phut."
+}
+vps() {
+  vps_find || die 'Chua thay web Nhip VPS tren may nay.'
+  case "${1:-status}" in
+    status) vps_status "${2:-}" ;;
+    start) vc up -d && vok 90 || die 'Web Nhip VPS chua tra loi. Xem: sudo fixnhanh vps logs' ;;
+    stop) vc stop ;;
+    restart) vc up -d && vc restart && vok 90 || die 'Web Nhip VPS chua tra loi. Xem: sudo fixnhanh vps logs' ;;
+    logs) vc logs --no-color --no-log-prefix -t --tail 300 web ;;
+    backup) vps_backup "${2:-}" ;;
+    restore) vps_restore "${2:-}" "${3:-}" ;;
+    link) vps_link ;;
+    domain) vps_domain "${2:-}" ;;
+    *) die 'Dung: sudo fixnhanh vps status | start | stop | restart | logs | backup [thu muc] | restore <file> | link | domain [ten mien]' ;;
+  esac
+}
+
 case "${1:-}" in
   status) docker compose ps ;;
   logs) shift; docker compose logs --tail 100 -f "$@" ;;
@@ -322,10 +434,12 @@ case "${1:-}" in
   restore) restore "${2:-}" "${3:-}" ;;
   auto) auto "${2:-}" "${3:-}" "${4:-}" ;;
   auto-run) auto_run "${2:-7}" ;;
+  vps) shift; vps "$@" ;;
   *) echo 'Dung: sudo fixnhanh status | logs [app|minio|proxy|tunnel] | restart | stop | start
       sudo fixnhanh backup [thu muc]      sao luu tat ca (web dung trong luc chep)
       sudo fixnhanh auto on 03:00 7       tu sao luu moi ngay, giu 7 ban moi nhat (tat: auto off)
-      sudo fixnhanh restore <file>        khoi phuc tu ban sao luu' ;;
+      sudo fixnhanh restore <file>        khoi phuc tu ban sao luu
+      sudo fixnhanh vps status            web Nhip VPS chay cung may (start, stop, restart, logs, backup, restore, link, domain)' ;;
 esac
 CLI
 chmod 755 /usr/local/bin/fixnhanh

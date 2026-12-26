@@ -6,7 +6,7 @@ RUN npm ci --omit=dev
 COPY server ./server
 COPY public ./public
 COPY apps ./apps
-RUN mkdir data && chown node:node data
+RUN mkdir data nhatky && chown node:node data nhatky
 USER node
 VOLUME /app/data
 EXPOSE 8088

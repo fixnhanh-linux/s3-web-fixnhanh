@@ -28,6 +28,7 @@ import partner from './routes/partner.js';
 import photos, { inbox } from './routes/photos.js';
 import { sendProfile } from './iphone.js';
 import update, { startUpdates } from './update.js';
+import guard, { shield, startGuard } from './guard.js';
 import machine from './machine.js';
 import { startReports } from './report.js';
 
@@ -41,6 +42,7 @@ if (config.adminEmail && config.adminPassword && !db.get("SELECT 1 FROM users WH
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', config.trustProxy);
+app.use(shield);
 const s3Origin = new URL(config.s3.publicUrl).origin;
 app.use((_req, res, next) => {
   res.set({
@@ -65,7 +67,7 @@ api.use((req, res, next) => {
   res.status(503).json({ error: 'Trang đang bảo trì. Vui lòng quay lại sau.' });
 });
 // buckets chặn mọi request chưa đăng nhập nên phải đứng sau các nhóm có phần công khai.
-api.use(account, shares, drops, extras, photos, keys, manage, admin, push, update, machine, stores, remotes, buckets);
+api.use(account, shares, drops, extras, photos, keys, manage, admin, push, update, machine, guard, stores, remotes, buckets);
 api.use((_req, res) => res.status(404).json({ error: 'Không tìm thấy.' }));
 app.use('/anh', inbox);
 app.use('/api/partner', partner);
@@ -109,6 +111,7 @@ const server = app.listen(config.port, (err) => {
   startPushes(config.backupSeconds);
   startUpdates(config.updateSeconds);
   startReports();
+  startGuard();
   const boot = () => startDrops().catch((e) => { console.error('drops', e.message); setTimeout(boot, 10000).unref(); });
   boot();
 });

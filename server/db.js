@@ -117,6 +117,10 @@ for (const c of ['tags', 'public_paths', 'mirror_to', 'mirror_note']) addColumn(
 raw.exec(`CREATE TABLE IF NOT EXISTS bucket_members(
   bucket TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   can_write INTEGER NOT NULL DEFAULT 0, accepted INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, PRIMARY KEY(bucket, user_id))`);
+raw.exec(`CREATE TABLE IF NOT EXISTS traffic(at INTEGER PRIMARY KEY, web INTEGER NOT NULL, s3 INTEGER NOT NULL, bad INTEGER NOT NULL, blocked INTEGER NOT NULL, bytes INTEGER NOT NULL, ips INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS guard_blocks(ip TEXT PRIMARY KEY, until INTEGER NOT NULL, why TEXT NOT NULL, auto INTEGER NOT NULL, times INTEGER NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS guard_events(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, ip TEXT NOT NULL, text TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS attacks(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, ended INTEGER, peak INTEGER NOT NULL, ips INTEGER NOT NULL, blocked INTEGER NOT NULL, total INTEGER NOT NULL, top TEXT NOT NULL)`);
 /** Chụp CSDL ra một file nhất quán, kể cả khi đang có người ghi. */
 export const backupTo = (file) => raw.prepare('VACUUM INTO ?').run(file);
 

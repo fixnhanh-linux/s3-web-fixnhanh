@@ -26,6 +26,10 @@ test('bản mới: bấm trong app, cài lỗi thì nói rõ; cài xong thì t�
   assert.doesNotMatch(read('tin.txt'), /LOI LUONG/); hub.files['fixnhanh-install.sh'] = good; await see(() => true); await say('bancap'); await until(() => app.exitCode !== null, 30000); assert.match(read('tin.txt'), /THAY APP-MOI/); assert.match(sh(`cat ${VER}`), /98\.2/); await until(() => !fs.existsSync(path.join(base, 'giu')));
   start(); await see((x) => x.head.startsWith('Trang đang chạy'));
 });
+test('tự cập nhật ban đêm: chờ khi đang sao lưu, xong thì cài mà không hỏi', opt, async () => {
+  hub.tag = 'may-chu-98.3'; hub.files['fixnhanh-install.sh'] = hub.files['fixnhanh-install.sh'].replace('98.2', '98.3'); fs.rmSync(path.join(run, 'da-cai')); const n = read('tin.txt').length; await say('hoimoi'); await until(async () => (await fresh()).startsWith('98.3')); assert.match(sh(`cat ${VER}`), /98\.2/);
+  await say('dem'); await until(() => /98\.3/.test(sh(`cat ${VER}`)), 30000); await see((x) => x.foot === 'Đã cập nhật lên 98.3.'); assert.doesNotMatch(read('tin.txt').slice(n), /HOI/); assert.match(read('cfg/may-chu.json'), /"Night":true/);
+});
 test('không có lỗi ngầm; thoát app thì không để lại gì', opt, async () => {
   assert.doesNotMatch(read('tin.txt'), /LOI LUONG/); await say('thoat').catch(() => {}); await until(() => app.exitCode !== null); await until(() => !fs.existsSync(path.join(base, 'giu')));
 });

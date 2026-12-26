@@ -1,6 +1,7 @@
 import { icon } from './icons.js';
 import { lead, api, btn, check, confirmDialog, copy, date, dialog, el, empty, field, form, formDialog, meter, num, options, right, secret, size, stat, table, toast, tr } from './ui.js';
 import { adminDrops } from './drops.js';
+import { guardPage } from './guard.js';
 import { machineBox } from './machine.js';
 import { updateBox } from './update.js';
 import { chart, LOG, go, state, loadConfig, refreshMe } from './app.js';
@@ -230,6 +231,7 @@ export const adminPages = {
       l.length ? logRows(l) : empty('Không có dòng nào', 'Thử đổi từ khoá hoặc bộ lọc.', null, 'list'), el('div', { cls: 'row' }, params.get('before') && btn('Về mới nhất', () => setQuery(params, { before: '' })), l.length === 100 && btn('Cũ hơn', () => setQuery(params, { before: String(l.at(-1).id) }))),
       el('p', { cls: 'mute small' }, 'Nhật ký tự xoá sau 90 ngày.')];
   },
+  guard: guardPage,
   async disks() {
     const gb = (n) => (n >= 1e12 ? `${num(+(n / 1e12).toFixed(2))} TB` : `${num(Math.round(n / 1e9))} GB`); // như số ghi trên nhãn ổ
     const { online, data: d } = await api('GET', '/admin/disks'), drives = (l) => l.map((x) => `${x}:`).join(' '), title = head('Ổ đĩa, RAID', el('span', { cls: `tag ${online ? 'on' : ''}` }, online ? 'App Máy Chủ đang chạy' : 'App Máy Chủ chưa chạy'));

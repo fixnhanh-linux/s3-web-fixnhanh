@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 namespace FixNhanh {
 /** Lựa chọn của người dùng, giữ qua các lần mở. */
 class Prefs {
-  public bool On = true, Awake = true; public string Distro = "", Folder = ""; public string Key = "", Told = "", At = "03:00", CopyTo = ""; public bool Copy; public int Keep = 7; public long Backup = 0; // lần sao lưu gần nhất bấm trong app, tính theo Ticks
+  public bool On = true, Awake = true, Night; public string Distro = "", Folder = ""; public string Key = "", Told = "", At = "03:00", CopyTo = ""; public bool Copy; public int Keep = 7; public long VpsBackup = 0; public long Backup = 0; // lần sao lưu gần nhất bấm trong app, tính theo Ticks
   static string File1 { get { return Path.Combine(Config.Dir, "may-chu.json"); } }
   public static Prefs Load() { var p = Config.Read<Prefs>(File1) ?? new Prefs(); if (!System.Text.RegularExpressions.Regex.IsMatch(p.At ?? "", "^([01]\\d|2[0-3]):00$")) p.At = "03:00"; if (p.Keep < 1 || p.Keep > 999) p.Keep = 7; p.CopyTo = p.CopyTo ?? ""; return p; }
   public void Save() { Config.Write(File1, this); }

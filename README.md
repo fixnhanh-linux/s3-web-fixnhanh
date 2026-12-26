@@ -73,6 +73,10 @@ Từ bản 1.4 app có thêm các mục Theo dõi (bộ xử lý, bộ nhớ, m�
 
 **Điều khiển từ web** (từ bản 1.5; Quản trị > Máy chủ): web chỉ ghi tên việc vào `data/cap-nhat/viec` (sao lưu, đổi lịch, khởi động lại, khám, dọn Docker), app nhận trong khoảng nửa phút và tự biết lệnh phải chạy; web không gửi được câu lệnh. Khôi phục, xoá bản lưu và RAID chỉ làm trong app. **Báo cáo hằng ngày**: Quản trị > Báo về điện thoại, gửi qua Telegram hoặc ntfy, không có email hay tên khách.
 
+**Chống phá** (từ bản 1.6; Quản trị > Chống phá, hoặc mục cùng tên trong app): `server/guard.js` đếm lượt vào theo từng địa chỉ, tự chặn 15 phút tới 1 ngày, báo khi cả trang bị gửi dồn dập. Cổng S3: Caddy ghi `s3.log` vào volume `nhatky`, web đặt file tên là địa chỉ vào `nhatky/chan` để Caddy từ chối. Địa chỉ nội bộ và của quản trị viên không bị tự chặn. Tấn công làm nghẽn đường truyền phải nhờ Cloudflare (Under Attack Mode).
+
+**Web Nhịp VPS** chạy cùng máy: `sudo fixnhanh vps status | start | stop | restart | logs | backup [thư mục] | restore <file> | link | domain [tên miền]`. `link` tạo `PARTNER_TOKEN` và nối kho S3 vào web VPS; `domain` thêm tên miền vào Cloudflare Tunnel đang có. Lịch `fixnhanh auto` chép kèm web này.
+
 Ra bản mới: tăng số ở `server/version.json` và `MayChu.cs` cho bằng nhau, `npm run pack`, dựng app, rồi đăng Release thẻ `may-chu-<số>` kèm hai file đó; mỗi dòng `- ` trong ghi chú hiện ở khung báo bản mới.
 Thẻ **Tối ưu Windows**: xem app ngốn bộ nhớ và đóng bớt, tắt app tự chạy (đúng công tắc của Task Manager), tắt dịch vụ ít dùng (nhớ kiểu cũ để bật lại), tắt hiệu ứng, dọn file tạm quá 3 ngày, đổ thùng rác, đặt mức bộ nhớ cho WSL. App điều khiển từ xa, diệt virus và WSL được giữ lại.
 Thẻ **Ổ đĩa, RAID**: sức khoẻ từng ổ, tạo RAID 0, 1, 5 bằng Storage Spaces của Windows (chỉ nhận ổ hoàn toàn trống, app không xoá phân vùng), báo khi ổ yếu hoặc RAID thiếu ổ, và chuyển cả WSL chứa kho S3 sang ổ khác (`wsl --manage --move`). RAID phần cứng thì tạo trong phần mềm của hãng rồi chuyển kho sang. RAID không thay được sao lưu.

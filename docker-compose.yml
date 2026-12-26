@@ -26,7 +26,8 @@ services:
     environment:
       PORT: 8088
       S3_ENDPOINT: http://minio:9000
-    volumes: [app:/app/data]
+      GUARD_DIR: /app/nhatky
+    volumes: [app:/app/data, nhatky:/app/nhatky]
     ports:
       - "${APP_BIND:-127.0.0.1}:${PORT:-8088}:8088"
     depends_on:
@@ -59,14 +60,16 @@ services:
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy:/data
+      - nhatky:/nhatky
+    depends_on: [app]
 
   # Cloudflare Tunnel, do deploy/linux/install.sh cấu hình (COMPOSE_PROFILES=tunnel)
   proxy:
     image: caddy:2-alpine
     profiles: [tunnel]
     restart: unless-stopped
-    volumes: ["./deploy/Caddyfile.tunnel:/etc/caddy/Caddyfile:ro,z"]
-    depends_on: [minio]
+    volumes: ["./deploy/Caddyfile.tunnel:/etc/caddy/Caddyfile:ro,z", "nhatky:/nhatky"]
+    depends_on: [minio, app]
   tunnel:
     image: ${CLOUDFLARED_IMAGE:-cloudflare/cloudflared:2026.12.2}
     profiles: [tunnel]
@@ -79,4 +82,5 @@ volumes:
   minio:
   app:
   clamav:
+  nhatky:
   caddy:

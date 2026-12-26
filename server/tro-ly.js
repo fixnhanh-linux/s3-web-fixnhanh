@@ -2,6 +2,9 @@ import { applyUserState } from './usage.js';
 import { alertAdmins, sendAll } from './alert.js';
 import { config } from './config.js';
 import { db, log } from './db.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { block, lists, rules, setMode, tighten, unblock } from './guard.js';
 import { notify } from './notify.js';
 import { hashPassword, password } from './util.js';
 
@@ -30,6 +33,11 @@ const jobs = {
     db.run("UPDATE users SET pass=?, totp_on=0, totp_secret=NULL, status='active' WHERE id=?", pass, u.id); db.run('DELETE FROM sessions WHERE user_id=?', u.id);
     log(null, null, 'admin.password', `${u.email} (từ app Máy Chủ)`); return { email: u.email };
   },
+  chongpha: () => { let live = null; try { live = JSON.parse(fs.readFileSync(path.join(config.dataDir, 'chong-pha.json'), 'utf8')); } catch { /* trang vừa bật */ } const { mode, tight } = rules(); return { live, mode, tight, ...lists(60) }; },
+  chan: (ip, hours) => { const g = block(ip, Number(hours)); log(null, null, 'admin.guard-block', `${g} (từ app Máy Chủ)`); return { ip: g }; },
+  bochan: (ip) => { const g = unblock(ip); log(null, null, 'admin.guard-unblock', `${g} (từ app Máy Chủ)`); return { ip: g }; },
+  siet: (on) => { tighten(on === '1'); return {}; },
+  chedo: (m) => { setMode(m); return {}; },
   async bao() { const { title, body } = JSON.parse(await input()); await sendAll('server', String(title).slice(0, 120), String(body).slice(0, 300), '/admin/system'); return {}; },
   async qr(text) { const { default: qr } = await import('qrcode'); const m = qr.create(String(text), { errorCorrectionLevel: 'M' }).modules; return { size: m.size, bits: Array.from(m.data, Number).join('') }; },
   async kham() { return { db: db.get('PRAGMA quick_check').quick_check === 'ok', now: Date.now(), mail: Boolean(config.smtp?.host), admins: n("SELECT COUNT(*) n FROM users WHERE role='admin' AND status='active'"), no2fa: n("SELECT COUNT(*) n FROM users WHERE role='admin' AND status='active' AND totp_on=0") }; },

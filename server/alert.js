@@ -9,7 +9,7 @@ import { fail } from './util.js';
 /* Báo cho quản trị viên: vào chuông trên web, và ra điện thoại qua Telegram hoặc ntfy.
    Mã bot nằm trong bảng settings (tg_*), không bao giờ trả về trình duyệt. */
 export const EVENTS = { signup: 'Khách mới đăng ký', request: 'Khách xin nâng gói', report: 'Báo cáo vi phạm', virus: 'Chặn file có virus',
-  disk: 'Ổ đĩa sắp đầy', backup: 'Sao lưu tự động bị lỗi', login: 'Quản trị viên đăng nhập từ địa chỉ mới', update: 'Có bản cập nhật mới', server: 'Cảnh báo từ máy chủ' };
+  disk: 'Ổ đĩa sắp đầy', backup: 'Sao lưu tự động bị lỗi', login: 'Quản trị viên đăng nhập từ địa chỉ mới', attack: 'Trang bị gửi dồn dập (DDoS)', update: 'Có bản cập nhật mới', server: 'Cảnh báo từ máy chủ' };
 export const offEvents = () => (settings().push_off || '').split(',').filter(Boolean);
 /** Tin đi qua máy chủ của bên khác nên che bớt email khách. */
 export const maskEmail = (e) => e.replace(/^(.{1,2})[^@]*/, '$1***');

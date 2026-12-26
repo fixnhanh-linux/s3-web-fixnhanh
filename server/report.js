@@ -1,5 +1,6 @@
 import { channels, sendNow } from './alert.js';
 import { db, setSetting, settings } from './db.js';
+import { daySum } from './guard.js';
 import { machine } from './machine.js';
 import { read } from './update.js';
 
@@ -12,6 +13,7 @@ export function report(now = Date.now()) {
   out.push(`Khách: ${n("SELECT COUNT(*) n FROM users WHERE role='user' AND status<>'deleting'")}, mới trong 24 giờ: ${n("SELECT COUNT(*) n FROM users WHERE role='user' AND created_at>?", day)}`);
   out.push(`Dữ liệu: ${gb(bytes)}${old == null ? '' : `, ${bytes >= old ? 'tăng' : 'giảm'} ${gb(Math.abs(bytes - old))} so với hôm trước`}`);
   const wait = [[n("SELECT COUNT(*) n FROM users WHERE status='pending'"), 'khách chờ duyệt'], [n("SELECT COUNT(*) n FROM plan_requests WHERE status='pending'"), 'yêu cầu nâng gói'], [n("SELECT COUNT(*) n FROM reports WHERE status='open'"), 'báo cáo vi phạm']].filter(([c]) => c); out.push(wait.length ? `Đang chờ bạn: ${wait.map((x) => x.join(' ')).join(', ')}` : 'Không có việc nào chờ bạn');
+  const a = daySum(day); out.push(`Lượt vào: ${a.hits.toLocaleString('vi-VN')}. ${a.attacks ? `Bị gửi dồn dập ${a.attacks} đợt, chặn ${a.blocked} địa chỉ` : a.blocked ? `Đã chặn ${a.blocked} địa chỉ` : 'Không có tấn công'}`);
   const m = machine(), d = read('o-dia.json');
   if (m && now - m.at < 864e5) {
     const g = m.gaps.filter((x) => x.from * 1000 > day), lost = g.reduce((a, x) => a + Math.max(0, (x.to || now / 1000) - x.from), 0); out.push(g.length ? `Trang bị ngắt ${g.length} lần, tổng ${lost < 60 ? 'dưới 1' : Math.round(lost / 60)} phút` : 'Trang không bị ngắt lần nào');
