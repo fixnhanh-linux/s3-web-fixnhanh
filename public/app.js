@@ -123,7 +123,7 @@ function landing() {
     el('div', { cls: 'wrap' }, el('div', { cls: 'plans lift' }, c.plans.map((p) => planCard(p, el('span', { cls: `tag ${p.is_default ? 'on' : ''}` }, p.is_default ? 'Dùng ngay' : 'Cần duyệt, vẫn miễn phí')))),
       el('section', {}, el('h2', {}, 'Làm được gì'),
         el('div', { cls: 'shows' },
-          c.drops.mode !== 'off' && show('Gửi file nhanh', `Tải file lên và lấy liên kết trong một bước${c.drops.mode === 'all' ? ', không cần tài khoản' : ''}. File tự xoá khi hết hạn.`, demoSend(), el('a', { cls: 'btn hot', href: '/gui' }, icon('up'), 'Gửi file'), 'lead'),
+          c.drops.mode !== 'off' && show('Gửi file nhanh', `Tải file lên và lấy liên kết trong một bước${c.drops.mode === 'all' ? ', không cần tài khoản' : ''}. ${c.drops.keep ? 'Liên kết tự hết hạn.' : 'File tự xoá khi hết hạn.'}`, demoSend(), el('a', { cls: 'btn hot', href: '/gui' }, icon('up'), 'Gửi file'), 'lead'),
           c.desktop && show('Chụp màn hình trên Windows', 'Kéo chọn vùng, thả tay là vẽ, chép hoặc lấy liên kết ngay tại chỗ.', demoShot(), el('a', { cls: 'btn main', href: '/chup' }, icon('camera'), 'Xem app')),
           c.desktopStore && show('Mở kho như một thư mục trên máy', 'App Windows để duyệt kho: kéo file vào để tải lên, kéo ra để tải về.', demoStore(), el('a', { cls: 'btn main', href: '/chup' }, icon('bucket'), 'Xem app'), 'wide')),
         el('div', { cls: 'able panel' },

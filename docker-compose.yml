@@ -21,6 +21,7 @@ services:
 
   app:
     build: .
+    image: s3-fixnhanh-app
     restart: unless-stopped
     env_file: .env
     environment:
@@ -32,6 +33,17 @@ services:
       - "${APP_BIND:-127.0.0.1}:${PORT:-8088}:8088"
     depends_on:
       minio: { condition: service_healthy }
+
+  # Chép file ra thư mục thường, chạy một lần rồi thoát: fixnhanh files. Tên riêng để không lẫn với trang web.
+  chep:
+    image: s3-fixnhanh-app
+    pull_policy: never
+    profiles: [chep]
+    env_file: .env
+    environment:
+      S3_ENDPOINT: http://minio:9000
+    volumes: [app:/app/data]
+    healthcheck: { disable: true }
 
   # Quét virus cho mục Gửi file (COMPOSE_PROFILES=scan và CLAMAV_HOST=clamav trong .env). Cần thêm 1–2 GB RAM.
   # Không mở cổng ra ngoài: clamd không có mật khẩu. Mẫu virus tự cập nhật hằng ngày.

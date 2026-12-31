@@ -35,7 +35,7 @@ r.get('/config', (_req, res) => {
   const s = settings();
   res.json({
     siteName: s.site_name, color: siteColor(), registration: s.registration === '1', announcement: s.announcement, maintenance: s.maintenance === '1', contact: s.contact, terms: s.terms,
-    drops: { mode: s.drop_mode, maxBytes: s.drop_max_mb * 1048576, maxDays: Number(s.drop_days), scan: scanning() },
+    drops: { mode: s.drop_mode, maxBytes: s.drop_max_mb * 1048576, maxDays: Number(s.drop_days), scan: scanning(), keep: s.drop_keep === '1' },
     desktop, desktopStore, features: { public: s.allow_public === '1', boxes: s.allow_boxes === '1', import: s.allow_import === '1' }, mail: mailEnabled,
     s3Url: config.s3.publicUrl, region: config.s3.region,
     plans: db.all('SELECT id,name,description,quota_bytes,max_file_bytes,max_buckets,max_keys,is_default,requestable FROM plans ORDER BY quota_bytes'),

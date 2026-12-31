@@ -73,7 +73,7 @@ export async function sendTool() {
         if (!good) { out.replaceChildren(el('h2', {}, 'Chưa gửi được'), el('p', { cls: 'note err' }, 'Không file nào tải lên thành công. Hãy kiểm tra mạng rồi thử lại.'), el('div', {}, restart)); return; }
         if (!user) mine.save([{ token: d.token, manage: d.manage, url: d.url, names: batch.map((x) => x.name), expiresAt: d.expiresAt }, ...mine.all()]);
         out.replaceChildren(el('h2', {}, 'Liên kết đã sẵn sàng'), ...(good < batch.length ? [el('p', { cls: 'note err' }, `${batch.length - good} file không tải lên được và không có trong liên kết.`)] : []), secret('Gửi liên kết này cho người nhận', d.url), ...(c.scan ? [scanStatus(d.token)] : []),
-          el('div', { cls: 'row', style: 'gap:18px' }, el('img', { cls: 'qr', src: d.qr, alt: 'Mã QR của liên kết', width: 170, height: 170 }), el('div', { cls: 'stack grow' }, el('p', { cls: 'mute' }, `Hết hạn ${date(d.expiresAt)}. Sau đó file tự xoá.`), v.password && el('p', { cls: 'mute' }, 'Nhớ gửi mật khẩu cho người nhận qua kênh khác.'), el('div', {}, restart))));
+          el('div', { cls: 'row', style: 'gap:18px' }, el('img', { cls: 'qr', src: d.qr, alt: 'Mã QR của liên kết', width: 170, height: 170 }), el('div', { cls: 'stack grow' }, el('p', { cls: 'mute' }, `Hết hạn ${date(d.expiresAt)}. ${state.cfg.drops.keep ? 'Sau đó liên kết hết hiệu lực, quản trị viên có thể còn giữ một bản.' : 'Sau đó file tự xoá.'}`), v.password && el('p', { cls: 'mute' }, 'Nhớ gửi mật khẩu cho người nhận qua kênh khác.'), el('div', {}, restart))));
         history();
       } })), { compress: false });
   }
@@ -86,7 +86,7 @@ export async function sendTool() {
       !user && el('p', { cls: 'mute small' }, 'Danh sách này chỉ lưu trên trình duyệt của bạn.')].filter(Boolean) : []));
   }
   await history();
-  return [el('div', {}, el('h1', {}, 'Gửi file'), el('p', { cls: 'mute' }, `Tải file lên, nhận liên kết để gửi cho bất kỳ ai.${user ? ' Không tính vào dung lượng kho của bạn.' : ' Không cần tài khoản.'}`)), el('div', { cls: 'panel stack' }, zone, pick, list, f, out), el('ul', { cls: 'hints' }, [['clock', `Tự xoá sau tối đa ${c.maxDays} ngày`], ['lock', 'Đặt được mật khẩu và số lượt tải'], c.scan && ['shield', 'Quét virus trước khi cho tải']].filter(Boolean).map(([i, t]) => el('li', {}, icon(i), t))),
+  return [el('div', {}, el('h1', {}, 'Gửi file'), el('p', { cls: 'mute' }, `Tải file lên, nhận liên kết để gửi cho bất kỳ ai.${user ? ' Không tính vào dung lượng kho của bạn.' : ' Không cần tài khoản.'}`)), el('div', { cls: 'panel stack' }, zone, pick, list, f, out), el('ul', { cls: 'hints' }, [['clock', c.keep ? `Liên kết hết hạn sau tối đa ${c.maxDays} ngày, quản trị viên có thể giữ một bản` : `Tự xoá sau tối đa ${c.maxDays} ngày`], ['lock', 'Đặt được mật khẩu và số lượt tải'], c.scan && ['shield', 'Quét virus trước khi cho tải']].filter(Boolean).map(([i, t]) => el('li', {}, icon(i), t))),
     state.cfg.terms && !user && el('p', { cls: 'mute small' }, 'Khi gửi file, bạn đồng ý với ', el('a', { href: '/dieu-khoan' }, 'điều khoản sử dụng'), '.'), past];
 }
 

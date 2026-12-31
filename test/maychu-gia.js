@@ -59,6 +59,7 @@ var p=Process.Start(new ProcessStartInfo("docker","exec -i ${box} bash -s"){UseS
 echo "$*" >>/viec
 k=running; [ -e /khac-tat ] && k=exited; n=running; [ -e /noi-tat ] && n=exited
 case "$*" in "ps -a --format"*) echo 'C|s3-fixnhanh-app-1|running|Up 2 hours (healthy)|127.0.0.1:8088->8088/tcp'; echo "C|web-khac|$k|Up 3 days|0.0.0.0:8080->80/tcp, [::]:8080->80/tcp"; exit 0 ;; "stop web-khac") touch /khac-tat; exit 0 ;; "start web-khac") rm -f /khac-tat; exit 0 ;; "compose stop tunnel") touch /noi-tat; exit 0 ;; *"up -d proxy tunnel"|"compose restart proxy tunnel") rm -f /noi-tat; exit 0 ;; "compose ps -aq tunnel") echo cf; exit 0 ;; "inspect -f"*" cf") echo "$n|172.18.0.9 |2026-12-26T01:00:00Z"; exit 0 ;; "logs --tail 400 cf") echo "INF Registered tunnel connection connIndex=0 location=sin01"; exit 0 ;; *"cloudflared --version") echo "cloudflared version 2026.12.2 (built)"; exit 0 ;; run*validate*) exit 0 ;; esac
+case "$*" in "ps -q --filter"*service=chep*) [ -e /chep-chay ] && echo chepid; exit 0 ;; "stop -t 5 chepid") rm -f /chep-chay; exit 0 ;; esac
 if [ "$1" = ps ]; then [ -e /opt/nhip/package.json ] && echo abc; exit 0; fi
 if [ "$1" = inspect ]; then echo /opt/nhip; exit 0; fi
 if [ "$PWD" = /opt/nhip ]; then case "$*" in
@@ -71,6 +72,10 @@ case "$*" in
   "compose up"*|"compose start"*|"compose restart"*) [ -e /hong ] && { echo 'khong bat duoc'; exit 1; }; touch /bat ;;
   "compose logs"*) echo "2026-12-26 nhật ký của \${!#}" ;;
   "compose exec -T app"*) shift 4; mkdir -p /web/data; cd /web && exec "$@" ;;
+  "compose run"*" chep node server/chep-ra.js "*) d="\${7%:/ra}"; [ -e /chep-hong ] && { echo 'xong 0 0 0 0'; echo 'hong Ổ đích sắp đầy, còn 9.1 GB. Đã dừng chép.'; exit 1; }
+    if [ -e /chep-lau ]; then touch /chep-chay; while [ -e /chep-chay ]; do sleep 0.2; done; echo dung; exit 0; fi
+    mkdir -p "$d/Gui-file/2026-12-31"; echo thu >"$d/Gui-file/2026-12-31/ảnh chụp.png"; echo x >"$d/.fixnhanh"; echo 'dang 5 10 Gui-file/2026-12-31/ảnh chụp.png'; echo 'moi Gui-file/2026-12-31/ảnh chụp.png'
+    echo 'gan 1766700000000 2048 Gui-file/2026-12-31/ảnh chụp.png'; echo 'xong 1 2048 0 1' ;;
   "stats"*) printf '%s\\n' 's3-fixnhanh-app-1|1.25%|80.5MiB / 7.6GiB|10MB / 20MB|1MB / 2MB' 's3-fixnhanh-minio-1|0.50%|210MiB / 7.6GiB|1GB / 2GB|3GB / 4GB' ;;
   "image prune -f") echo 'Total reclaimed space: 1.2GB' ;;
   "builder prune -f") printf 'Total:\\t0B\\n' ;;

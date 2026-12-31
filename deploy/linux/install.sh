@@ -230,7 +230,25 @@ die() { echo "[LOI] $*" >&2; exit 1; }
 vol() { docker volume inspect -f '{{.Mountpoint}}' "s3-fixnhanh_$1" 2>/dev/null; }
 healthy() { local p; p=$(sed -n 's/^PORT=//p' .env | tail -1); for _ in $(seq 60); do curl -fsS -m 5 "http://127.0.0.1:${p:-8088}/healthz" >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
 
-one() { exec 9>/run/fixnhanh.lock; flock -n 9 || die 'Dang co lan sao luu hoac khoi phuc khac chay.'; }
+chep_dung() { docker ps -q --filter label=com.docker.compose.project=s3-fixnhanh --filter label=com.docker.compose.service=chep | xargs -r docker stop -t 5 >/dev/null 2>&1; }
+one() { # Lan chep file ra ngoai dang chay thi dung lai, de du lieu dung yen luc sao luu. Lan sau no chep tiep.
+  exec 9>/run/fixnhanh.lock; flock -w 5 9 || die 'Dang co lan sao luu hoac khoi phuc khac chay.'
+  exec 8>/run/fixnhanh-chep.lock; for _ in $(seq 30); do chep_dung; flock -n 8 && return; sleep 1; done; die 'Chua dung duoc viec chep file ra ngoai.'
+}
+files() { # files THU_MUC gui,khach
+  case "${1:-}" in
+    stop) chep_dung; return 0 ;;
+    off) chep_dung; docker compose exec -T app node server/tro-ly.js thoigiu >/dev/null; return ;;
+    /*) ;;
+    *) die 'Dung: sudo fixnhanh files /mnt/d/thu-muc gui,khach | files stop | files off' ;;
+  esac
+  [[ ${2:-} =~ ^(gui|khach|gui,khach)$ ]] || die 'Chon loai can chep: gui, khach hoac gui,khach'
+  [[ $1 != *:* ]] && [ -d "$1" ] || die 'Khong thay thu muc nay. O vua cam thi khoi dong lai WSL.'
+  [[ $1 != /mnt/* ]] || [ "$(stat -c %d "$1")" != "$(stat -c %d /)" ] || die 'WSL chua thay o nay. O vua cam thi khoi dong lai WSL.'
+  exec 8>/run/fixnhanh-chep.lock; flock -n 8 || die 'Dang chep roi.'
+  flock -n /run/fixnhanh.lock true || die 'Dang sao luu, chep sau.'
+  chep_dung; docker compose run --rm --no-deps -T -v "$1:/ra" chep node server/chep-ra.js "$2"
+}
 
 backup() { # Dung web trong luc chep de file va danh sach tai khoan khop nhau.
   local to=${1:-/var/backups/fixnhanh} a m root need free extra=()
@@ -545,13 +563,15 @@ case "${1:-}" in
   vps) shift; vps "$@" ;;
   tunnel) shift; tunnel "$@" ;;
   conf) shift; conf "$@" ;;
+  files) shift; files "$@" ;;
   *) echo 'Dung: sudo fixnhanh status | logs [app|minio|proxy|tunnel] | restart | stop | start
       sudo fixnhanh backup [thu muc]      sao luu tat ca (web dung trong luc chep)
       sudo fixnhanh auto on 03:00 7       tu sao luu moi ngay, giu 7 ban moi nhat (tat: auto off)
       sudo fixnhanh restore <file>        khoi phuc tu ban sao luu
       sudo fixnhanh vps status            web Nhip VPS chay cung may (start, stop, restart, logs, backup, restore, link, domain)
       sudo fixnhanh tunnel status         Cloudflare Tunnel (start, stop, restart, add, remove)
-      sudo fixnhanh conf                  cai dat email va quet virus (conf scan on | off)' ;;
+      sudo fixnhanh conf                  cai dat email va quet virus (conf scan on | off)
+      sudo fixnhanh files <thu muc> gui,khach   chep file gui nhanh, file cua khach ra thu muc thuong' ;;
 esac
 CLI
 chmod 755 /usr/local/bin/fixnhanh

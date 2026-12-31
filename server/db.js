@@ -147,7 +147,7 @@ if (!db.get('SELECT 1 FROM plans')) {
 
 const defaults = { site_name: 'FixNhanh S3', registration: '1', announcement: '', color: DEFAULT_COLOR,
   approve_signup: '0', maintenance: '0', allow_public: '1', allow_boxes: '1', allow_import: '1', blocked_domains: '', contact: '', terms: '',
-  drop_mode: 'all', drop_max_mb: '500', drop_total_gb: '20', drop_days: '7', drop_per_day: '20', drop_blocked_ips: '', drop_scan: '1' };
+  drop_mode: 'all', drop_max_mb: '500', drop_total_gb: '20', drop_days: '7', drop_per_day: '20', drop_blocked_ips: '', drop_scan: '1', drop_keep: '0' };
 export const allowed = (k) => settings()[k] === '1';
 export const siteColor = () => COLORS[settings().color] || COLORS[DEFAULT_COLOR];
 export function settings() {

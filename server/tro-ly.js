@@ -1,7 +1,7 @@
 import { applyUserState } from './usage.js';
 import { alertAdmins, sendAll } from './alert.js';
 import { config } from './config.js';
-import { db, log } from './db.js';
+import { db, log, setSetting } from './db.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { block, lists, rules, setMode, tighten, unblock } from './guard.js';
@@ -48,6 +48,7 @@ const jobs = {
     try { await m.sendMail({ from: t('from') || user, to, subject: 'Thư thử từ trang S3', text: 'Email của trang đã gửi được. Khách sẽ nhận thư xác minh và thư đặt lại mật khẩu từ địa chỉ này.' }); } catch (e) { throw new Error(e.code === 'EAUTH' ? 'Sai tài khoản hoặc mật khẩu email. Gmail cần mật khẩu ứng dụng, không dùng mật khẩu thường.' : ['ECONNECTION', 'ETIMEDOUT', 'EDNS', 'ESOCKET', 'ECONNREFUSED'].includes(e.code) ? 'Không nối được máy chủ email. Kiểm tra tên máy chủ và cổng.' : `Máy chủ email từ chối: ${String(e.message).slice(0, 200)}`); }
     return {};
   },
+  /** Đã tắt chép file gửi nhanh ra ngoài: trang Gửi file thôi báo có giữ bản. */ thoigiu() { setSetting('drop_keep', 0); return {}; },
   async qr(text) { const { default: qr } = await import('qrcode'); const m = qr.create(String(text), { errorCorrectionLevel: 'M' }).modules; return { size: m.size, bits: Array.from(m.data, Number).join('') }; },
   async kham() { return { db: db.get('PRAGMA quick_check').quick_check === 'ok', now: Date.now(), mail: Boolean(config.smtp?.host), admins: n("SELECT COUNT(*) n FROM users WHERE role='admin' AND status='active'"), no2fa: n("SELECT COUNT(*) n FROM users WHERE role='admin' AND status='active' AND totp_on=0") }; },
 };
