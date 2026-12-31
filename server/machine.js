@@ -3,13 +3,13 @@ import fs from 'node:fs';
 import { Router } from 'express';
 import { requireAdmin } from './auth.js';
 import { log } from './db.js';
-import { alive, at, read } from './update.js';
+import { alive, at, canAsk, read } from './update.js';
 import { fail } from './util.js';
 
 /* Xem máy và bấm vài việc từ xa. Web chỉ để lại tên việc trong danh sách dưới đây, app FixNhanh Máy Chủ tự biết phải làm gì;
    web không gửi được câu lệnh. Việc làm mất dữ liệu (khôi phục, xoá bản lưu, RAID) chỉ có trong app.
    may.json (app ghi: số liệu), viec (web ghi: việc cần làm), viec-xong.json (app ghi: tiến độ), kham.json (app ghi: kết quả khám). */
-export const JOBS = { saoluu: 'Sao lưu ngay', khoidong: 'Khởi động lại trang', kham: 'Khám máy chủ', don: 'Dọn Docker', lich: 'Đổi lịch sao lưu', tunnel: 'Nối lại Tunnel' };
+export const JOBS = { saoluu: 'Sao lưu ngay', khoidong: 'Khởi động lại trang', kham: 'Khám máy chủ', don: 'Dọn Docker', lich: 'Đổi lịch sao lưu', tunnel: 'Nối lại Tunnel', moi: 'Kiểm tra bản mới' };
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0), s = (v, max = 200) => String(v ?? '').slice(0, max), list = (v, max) => (Array.isArray(v) ? v : []).filter((x) => x && typeof x === 'object').slice(0, max), age = (f) => { try { return Date.now() - fs.statSync(at(f)).mtimeMs; } catch { return Infinity; } };
 export function machine() {
   const m = read('may.json'); if (!m) return null;
@@ -31,6 +31,7 @@ r.post('/admin/machine', (req, res) => {
   if (typeof job !== 'string' || !Object.hasOwn(JOBS, job)) fail(400, 'Không có việc này.');
   if (!alive()) fail(409, 'App FixNhanh Máy Chủ trên máy chủ chưa chạy. Mở app đó rồi thử lại.');
   if (!machine()) fail(409, 'App FixNhanh Máy Chủ đang ở bản cũ. Cập nhật app lên bản 1.5 trước.');
+  if (job === 'moi' && !canAsk()) fail(409, 'App FixNhanh Máy Chủ đang ở bản cũ, chưa nhận được việc này. Bấm Cập nhật trong app đó trước.');
   if (waiting() || state()?.state === 'lam') fail(409, 'Máy chủ đang làm việc khác. Chờ xong rồi bấm lại.');
   const v = { id: crypto.randomBytes(8).toString('hex'), job };
   if (job === 'lich') { if (typeof on !== 'boolean' || (on && (!/^([01]\d|2[0-3]):00$/.test(hour) || ![3, 5, 7, 14, 30].includes(keep)))) fail(400, 'Lịch không hợp lệ.'); Object.assign(v, on ? { on, hour, keep } : { on }); }

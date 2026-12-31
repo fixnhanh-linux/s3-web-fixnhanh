@@ -23,6 +23,8 @@ export function latest() {
   return { version: n.version, web: newer(n.web, current), app: newer(n.app, n.have), notes: (Array.isArray(n.notes) ? n.notes : []).filter((x) => typeof x === 'string').slice(0, 12).map((x) => x.slice(0, 200)) };
 }
 export const alive = () => { try { return Date.now() - fs.statSync(at('song')).mtimeMs < 5 * 60000; } catch { return false; } };
+/** App từ bản 1.8.1 nhận được việc hỏi bản mới ngay. */
+export const canAsk = () => alive() && read('may.json')?.moi === true;
 function check() {
   const n = latest();
   if (!n || settings().update_told === n.version) return;
@@ -37,7 +39,7 @@ r.use('/admin/update', requireAdmin);
 r.get('/admin/update', (_req, res) => {
   let s = read('trang-thai.json');
   if (s?.state === 'lam' && Date.now() - fs.statSync(at('trang-thai.json')).mtimeMs > 70 * 60000) s = null; // máy tắt giữa chừng
-  res.json({ current, latest: latest(), online: alive(), asked: fs.existsSync(at('yeu-cau')), state: s && ['lam', 'loi'].includes(s.state) ? { state: s.state, text: String(s.text || '').slice(0, 300) } : null });
+  res.json({ current, latest: latest(), online: alive(), canAsk: canAsk(), asked: fs.existsSync(at('yeu-cau')), state: s && ['lam', 'loi'].includes(s.state) ? { state: s.state, text: String(s.text || '').slice(0, 300) } : null });
 });
 r.post('/admin/update', (req, res) => {
   const n = latest();

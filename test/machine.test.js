@@ -28,6 +28,10 @@ test('app tắt giữa chừng thì việc không kẹt mãi', async () => {
   put('viec-xong.json', { id: 'a', job: 'saoluu', state: 'lam', text: '' }); live(); old('may.json', 2); assert.equal((await ad.ok('GET', '/admin/machine')).state.state, 'lam'); assert.equal((await ad('POST', '/admin/machine', { job: 'kham' })).status, 409); old('viec-xong.json', 5); live(); assert.equal((await ad.ok('GET', '/admin/machine')).state, null);
   await ad.ok('POST', '/admin/machine', { job: 'kham' }); old('viec', 11); assert.equal((await ad.ok('GET', '/admin/machine')).wait, null); assert.ok(!has('viec'));
 });
+test('kiểm tra bản mới: app cũ chưa nhận được thì ẩn nút và nói rõ', async () => {
+  live(); put('viec-xong.json', { id: 'a', job: 'kham', state: 'xong', text: '' }); assert.equal((await ad.ok('GET', '/admin/update')).canAsk, false); assert.match((await ad('POST', '/admin/machine', { job: 'moi' })).body.error, /bản cũ/); assert.ok(!has('viec'));
+  live({ moi: true }); assert.equal((await ad.ok('GET', '/admin/update')).canAsk, true); const { id } = await ad.ok('POST', '/admin/machine', { job: 'moi' }); assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, 'viec'), 'utf8')), { id, job: 'moi' }); fs.rmSync(path.join(dir, 'viec')); old('song', 6); assert.equal((await ad.ok('GET', '/admin/update')).canAsk, false); put('song', '');
+});
 test('khách không xem, không gửi việc được', async () => { const u = client(st.url); assert.equal((await u('GET', '/admin/machine')).status, 401); await u.ok('POST', '/register', { email: 'khach@test.local', name: 'Khách Bí Mật', password: 'matkhau-dai-1' }); assert.equal((await u('GET', '/admin/machine')).status, 403); assert.equal((await u('POST', '/admin/machine', { job: 'khoidong' })).status, 403); assert.equal((await u('POST', '/admin/push/report/send')).status, 403); });
 test('báo cáo: đủ mục, không lộ email và tên khách; đặt giờ được', async () => {
   assert.equal((await ad('POST', '/admin/push/report/send')).status, 400); await ad.ok('POST', '/admin/push/ntfy'); live(); put('o-dia.json', { disks: [{ name: 'WD Red', bad: true }], raids: [] }); await ad.ok('POST', '/admin/push/report/send'); const t = sent.at(-1);
