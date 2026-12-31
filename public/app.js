@@ -54,7 +54,7 @@ function drawQuota() {
 }
 function shell(content) {
   const path = location.pathname;
-  const inAdmin = path.startsWith('/admin');
+  const inAdmin = path.startsWith('/admin') && state.me.user.role === 'admin';
   const todo = state.me.todo || {};
   const badge = (n) => n > 0 && el('span', { cls: 'badge' }, String(n));
   const active = ([h, , also = []]) => path === h || (h === '/buckets' && path.startsWith('/b/')) || (inAdmin && also.includes(path.split('/')[2]));
@@ -157,6 +157,9 @@ const enter = async () => {
   go(next && (state.me.user.role === 'admin' || !next.startsWith('/admin')) ? next : home(), true);
 };
 const askLogin = () => { state.next = location.pathname + location.search; return go(location.pathname.startsWith('/admin') ? '/login/admin' : '/login', true); };
+/** Tài khoản khách mở trang quản trị: nói rõ lý do và cho đổi tài khoản, đăng nhập xong quay lại đúng trang này. */
+const notAdmin = () => [empty('Trang này chỉ dành cho quản trị viên', `Bạn đang đăng nhập bằng tài khoản khách ${state.me.user.email}. Hãy đổi sang tài khoản quản trị để mở.`,
+  btn('Đăng nhập quản trị', async () => { await api('POST', '/logout'); state.me = { user: null }; await askLogin(); }, 'main'), 'shield')];
 const pw = (label, name, ac, hint) => field(label, name, { type: 'password', required: true, minlength: ac === 'new-password' ? 8 : 1, autocomplete: ac }, hint);
 
 const report = (token, base = '/public/shares') => btn('Báo cáo vi phạm', () => formDialog('Báo cáo vi phạm', [field('File này có vấn đề gì?', 'reason', { tag: 'textarea', required: true, minlength: 5 }), field('Cách liên hệ với bạn', 'contact', { placeholder: 'Không bắt buộc' })], 'Gửi báo cáo', async (v) => { await api('POST', `${base}/${token}/report`, v); toast('Đã gửi báo cáo'); }), 'ghost sm');
@@ -328,9 +331,10 @@ export async function render() {
   }
   if (!state.me.user) return Object.hasOwn(pub, a) ? pub[a](b) : a ? askLogin() : inApp() ? go('/login', true) : landing();
   if (Object.hasOwn(pub, a)) return go(home(), true);
+  if (a === 'admin' && state.me.user.role !== 'admin') return shell(notAdmin());
   let content;
   try {
-    const page = a === 'admin' ? state.me.user.role === 'admin' && (b === 'account' ? pages.account : Object.hasOwn(adminPages, b || 'overview') && adminPages[b || 'overview']) : Object.hasOwn(pages, a) && pages[a];
+    const page = a === 'admin' ? (b === 'account' ? pages.account : Object.hasOwn(adminPages, b || 'overview') && adminPages[b || 'overview']) : Object.hasOwn(pages, a) && pages[a];
     if (!page) throw new Error('Không có trang này.');
     content = await (a === 'admin' ? page(params, c) : page(b, params));
   } catch (e) {
