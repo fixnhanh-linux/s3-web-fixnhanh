@@ -3,7 +3,7 @@ import { icon } from './icons.js';
 import { demoShot, state } from './app.js';
 
 const KEYS = [['PrintScreen', 'Chụp một vùng, hoặc bấm để lấy cả cửa sổ'], ['Ctrl + Alt + U', 'Chụp một vùng rồi chép link'], ['Ctrl + PrintScreen', 'Chụp toàn màn hình'], ['Ctrl + Shift + PrintScreen', 'Chụp cửa sổ đang mở'], ['Ctrl + Alt + PrintScreen', 'Tự cuộn và chụp trang dài']];
-const get = (d, ic) => el('div', { cls: 'row' }, el('a', { cls: 'btn main', href: d.url, target: '_self', download: d.name }, icon(ic), 'Tải file cài'), el('span', { cls: 'mute small' }, `${d.name}, ${size(d.size)}`));
+const get = (d, ic) => el('div', { cls: 'row' }, el('a', { cls: 'btn main', href: d.url, target: '_self', download: d.name }, icon(ic), 'Tải file cài'), el('span', { cls: 'mute small' }, `${d.name}${d.version ? ` bản ${d.version}` : ''}, ${size(d.size)}`));
 export const demoStore = () => el('div', { cls: 'demo-store', 'aria-hidden': 'true' }, el('ul', {}, ['anh-gia-dinh', 'tai-lieu'].map((x, i) => el('li', { cls: i ? '' : 'on' }, icon('bucket'), x))), el('ul', {}, [['folder', 'Chuyến đi 2026', ''], ['file', 'bien-xanh.jpg', '3,1 MB'], ['file', 'bao-gia.pdf', '820 KB'], ['file', 'phim-gia-dinh.mp4', '64%']].map(([ic, n, s]) => el('li', {}, icon(ic), el('span', {}, n), el('small', {}, s)))));
 /** Trang giới thiệu và tải hai app cho Windows. */
 export function desktopPage() {

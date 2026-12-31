@@ -19,6 +19,8 @@ test('tải app Windows: giữ nguyên file gốc, gắn đúng địa chỉ tra
   assert.equal(got.subarray(0, 2).toString(), 'MZ');
   assert.ok(got.subarray(0, raw.length).equals(raw));
   assert.equal(got.subarray(raw.length).toString(), `\nFIXNHANH-URL:${S.url}\n`);
+  const src = fs.readFileSync(new URL(name === 'FixNhanhKho.exe' ? '../desktop/windows/kho/Kho.cs' : '../desktop/windows/Tray.cs', import.meta.url), 'utf8');
+  assert.equal(desktop.version, src.match(/ Version = "([\d.]+)"/)[1]);
   assert.equal(desktop.size, got.length);
   assert.equal(desktop.sha256, crypto.createHash('sha256').update(got).digest('hex'));
   }

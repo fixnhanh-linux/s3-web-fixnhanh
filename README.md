@@ -63,6 +63,7 @@ File cài Linux tự bật khi máy có từ 4 GB RAM; ép bật hoặc tắt b�
   - Windows mặc định chặn file trên 50 MB; hộp thoại có nút nâng lên 4 GB (cần quyền quản trị, khởi động lại máy). Mở file lớn phải đợi tải trọn file. Thư mục trên khoảng 2.500 file có thể không hiện hết trên ổ, hãy dùng cửa sổ app.
   - Xoá trên ổ không vào Recycle Bin. Không tạo hay xoá kho từ ổ đĩa được.
 - **Mở để sửa**: bản tạm nằm trong `%TEMP%\FixNhanhKho`, bấm lưu ở app khác thì tự gửi lên. File trên kho đã bị sửa ở nơi khác thì hỏi trước khi thay. Không mở thẳng file có thể tự chạy.
+- **Tự cập nhật** (từ bản 1.9.3): app hỏi `/api/config` của trang đã cho tải nó lúc mở và mỗi 6 giờ, có bản mới thì hiện dải báo trên cùng cửa sổ; tự hỏi bằng Công cụ > Kiểm tra bản mới. Bấm Cập nhật thì app tải file, đối chiếu dung lượng, sha256, tên app và số bản, đóng lại rồi thay và mở lên; hỏng thì trả lại bản cũ. Chỉ tự thay khi trang có https (hoặc chạy ngay trên máy) và app đã cài; còn lại chỉ mở trang tải. Muốn khách nhận bản mới: tăng số ở `kho/Kho.cs` (ba chỗ), dựng lại rồi đưa trang lên.
 - Dựng: `node desktop/windows/build.mjs kho`. Kiểm tra: `node --test test/kho.test.js test/khomenu.test.js test/khodrive.test.js test/khomore.test.js` (chỉ trên Windows).
 
 ## App Windows trông máy chủ (WSL)
